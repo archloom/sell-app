@@ -74,7 +74,7 @@
     const copy = $("#copy-clabe");
     if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(p.bank_clabe); toast(t("Copied")); } catch { /* select by hand */ } };
     const form = $("#reply");
-    form.hidden = c.status === "closed";
+    form.hidden = c.status === "closed" || !!info.whatsapp; // on WhatsApp the buyer writes there, not here
     $(".offer-field", form).hidden = c.status !== "open";
   }
 
