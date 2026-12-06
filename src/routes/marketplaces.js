@@ -27,7 +27,10 @@ export function register(app, { requireAdmin, getItem }) {
     if (!item.title && !item.description && !item.seller_notes) {
       return res.status(400).json({ error: "Add a title, description or notes first (or run the AI listing assistant)" });
     }
-    const requested = Array.isArray(req.body?.marketplaces) ? req.body.marketplaces.map(String) : MARKETPLACES.map((m) => m.id);
+    if (req.body?.marketplaces != null && !Array.isArray(req.body.marketplaces)) {
+      return res.status(400).json({ error: "marketplaces must be a list of marketplace ids" });
+    }
+    const requested = req.body?.marketplaces ? req.body.marketplaces.map(String) : MARKETPLACES.map((m) => m.id);
     const ids = [...new Set(requested)].filter((id) => getMarketplace(id));
     if (!ids.length) return res.status(400).json({ error: "Select at least one marketplace" });
     const runId = startMarketplaceRun(item, ids);
@@ -70,6 +73,9 @@ export function register(app, { requireAdmin, getItem }) {
       fields.posted_url = url.slice(0, 1000);
     }
     if ("posted" in b) {
+      const truthy = [true, 1, "true", "1"], falsy = [false, 0, "false", "0", "", null];
+      if (!truthy.includes(b.posted) && !falsy.includes(b.posted)) return res.status(400).json({ error: "posted must be true or false" });
+      b.posted = truthy.includes(b.posted);
       fields.posted = b.posted ? 1 : 0;
       fields.posted_at = b.posted ? (v.posted ? v.posted_at : new Date().toISOString()) : null;
     }

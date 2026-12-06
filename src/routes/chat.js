@@ -87,15 +87,21 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
     const conv = adminConv(req, res);
     if (!conv) return;
     const item = getItem(conv.item_id);
+    const yes = (v) => v === true || v === "true";
     try {
+      if (conv.status === "closed") throw new HttpError(409, "This chat is closed. Reopen it before accepting an offer.");
       const price = parseOffer(req.body?.price) ?? latestOffer(conv.id, "buyer");
       if (price == null) throw new HttpError(400, "Enter the agreed price");
-      if (item.min_price != null && price < item.min_price && !req.body?.override_min) {
+      if (item.min_price != null && price < item.min_price && !yes(req.body?.override_min)) {
         throw new HttpError(409, `That is below your minimum price (${item.min_price}). Confirm to accept anyway.`);
       }
-      const updated = setStatus(conv, "agreed", price);
-      if (req.body?.message) sellerMessage(updated, { body: req.body.message, ai_drafted: req.body.ai_drafted });
-      if (req.body?.reserve && ["listed", "draft"].includes(item.status)) updateItem(item.id, { status: "reserved" });
+      // All or nothing: if the optional message is invalid, the chat is not marked agreed.
+      const updated = db.transaction(() => {
+        const u = setStatus(conv, "agreed", price);
+        if (req.body?.message) sellerMessage(u, { body: req.body.message, ai_drafted: yes(req.body.ai_drafted) });
+        return u;
+      })();
+      if (yes(req.body?.reserve) && ["listed", "draft"].includes(item.status)) updateItem(item.id, { status: "reserved" });
       res.json({ ...updated, item_status: getItem(item.id).status });
     } catch (e) { send(res, e); }
   });

@@ -82,7 +82,7 @@ async function savePhotos(itemId, files) {
 }
 
 // ------------------------------------------------------------------ helpers
-function cleanItemInput(body) {
+function cleanItemInput(body, current = null) {
   const out = {};
   for (const k of ITEM_FIELDS) {
     if (!(k in body)) continue;
@@ -90,6 +90,8 @@ function cleanItemInput(body) {
     if (["price", "price_low", "price_high", "sold_price", "min_price"].includes(k)) {
       v = v === "" || v == null ? null : Number(v);
       if (v != null && !Number.isFinite(v)) throw new Error(`${k} must be a number`);
+      if (v != null && v < 0) throw new Error(`${k} cannot be negative`);
+      if (k === "min_price" && v === 0) v = null; // 0 means "no minimum"
     } else if (k === "keywords") {
       v = JSON.stringify(Array.isArray(v) ? v : String(v || "").split(",").map((s) => s.trim()).filter(Boolean));
     } else if (k === "status" && !STATUSES.includes(v)) {
@@ -101,7 +103,8 @@ function cleanItemInput(body) {
     }
     out[k] = v;
   }
-  if (out.status === "sold" && !("sold_at" in out)) out.sold_at = new Date().toISOString();
+  // Stamp the sale date only when an item becomes sold, not on every later edit of a sold item.
+  if (out.status === "sold" && !("sold_at" in out) && current?.status !== "sold") out.sold_at = new Date().toISOString();
   return out;
 }
 
@@ -186,8 +189,9 @@ app.get("/api/items/:id", requireAdmin, (req, res) => {
 });
 
 app.patch("/api/items/:id", requireAdmin, (req, res) => {
-  if (!getItem(req.params.id)) return res.status(404).json({ error: "Not found" });
-  try { updateItem(req.params.id, cleanItemInput(req.body ?? {})); }
+  const current = getItem(req.params.id);
+  if (!current) return res.status(404).json({ error: "Not found" });
+  try { updateItem(req.params.id, cleanItemInput(req.body ?? {}, current)); }
   catch (e) { return res.status(400).json({ error: e.message }); }
   res.json(getItem(req.params.id));
 });
