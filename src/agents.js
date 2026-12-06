@@ -328,3 +328,6 @@ export function listingToItemFields(listing) {
 
 export const agentConfig = { model: MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };
 export { safeJson };
+
+// Shared with feature modules (e.g. src/marketplaces.js) so every agent uses the same model and client.
+export { MODEL, client as claudeClient };

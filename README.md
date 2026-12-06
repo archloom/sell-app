@@ -39,6 +39,7 @@ Without it, everything works except the AI button, which will show a "credential
 | `LISTING_LANGUAGE` | Language for titles and descriptions, e.g. `English`, `Spanish` |
 | `LOCATION_COUNTRY` / `LOCATION_CITY` / `LOCATION_REGION` | Helps the research agent find local prices (country = 2-letter code) |
 | `CLAUDE_MODEL` | Defaults to `claude-opus-5-5` |
+| `MARKETPLACES` | Sites for marketplace versions, e.g. `ebay,wallapop` (default: all) |
 | `PORT`, `DATA_DIR` | Server port and where the database and photos live |
 
 ## How the agents work
@@ -57,6 +58,31 @@ Code: `src/agents.js`.
 
 **Copy listing text** in the item editor puts the title, price, condition, description and hashtags on your clipboard, ready to paste into Facebook Marketplace, eBay, MercadoLibre, Wallapop and similar sites.
 You can also share a direct link to an item's store page: `/?item=<id>`.
+
+## Marketplace versions
+
+Each site has its own title limit and style, so the item editor has a **Marketplace versions** panel:
+tick the sites, click **Generate versions**, and one AI call (structured output) writes a tailored title and
+description for each selected site. It uses the item's current fields and, when there is one, the research
+notes from the latest completed AI listing run. Title (and, where set, description) limits are enforced in
+code after the call, so a version never exceeds the site's limit.
+
+Each version card has an editable title, description and price, a character counter against the limit,
+**Copy title** / **Copy description** / **Copy all** buttons, and a **Posted** toggle with the listing URL.
+The item grid shows a badge for every site an item is posted on.
+
+| Site | Title limit | Notes |
+|---|---|---|
+| Facebook Marketplace | 100 | limit not officially documented (unverified) |
+| eBay | 80 | from eBay's developer docs |
+| MercadoLibre | 60 | official seller tips; some categories differ; written in Spanish |
+| Wallapop | 50 | conservative default (unverified); written in Spanish, hashtags allowed |
+
+Choose the sites with `MARKETPLACES` (comma-separated ids: `facebook,ebay,mercadolibre,wallapop`; default all).
+To add a site or change a limit, language or style, edit the list at the top of `src/marketplaces.js`.
+
+Code: `src/marketplaces.js` (config, agent, `marketplace_versions` and `marketplace_runs` tables),
+`src/routes/marketplaces.js` (API), `public/marketplaces.js` (dashboard panel).
 
 ## Project layout
 

@@ -10,6 +10,7 @@ import {
   hydrateItem, hydrateRun, photosFor,
 } from "./db.js";
 import { startAgentRun, listingToItemFields, agentConfig } from "./agents.js";
+import { register as registerMarketplaces } from "./routes/marketplaces.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -256,6 +257,8 @@ app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
   db.prepare("DELETE FROM inquiries WHERE id=?").run(req.params.id);
   res.json({ ok: true });
 });
+
+registerMarketplaces(app, { requireAdmin, wrap, getItem, updateItem });
 
 // ------------------------------------------------------------------ static
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));
