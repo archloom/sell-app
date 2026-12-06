@@ -138,7 +138,7 @@
         <div class="mp-post">
           <label><input type="checkbox" name="posted" ${v.posted ? "checked" : ""} /> Posted</label>
           <input name="posted_url" placeholder="Listing URL (https://…)" value="${esc(v.posted_url)}" />
-          ${v.posted_url ? `<a class="btn" href="${esc(v.posted_url)}" target="_blank" rel="noopener" title="Open listing">↗</a>` : ""}
+          ${safeUrl(v.posted_url) ? extLink(v.posted_url, "↗", 'class="btn" title="Open listing"') : ""}
         </div>
       </div>`;
     }

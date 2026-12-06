@@ -40,7 +40,7 @@ test("login sets an httpOnly session cookie that grants access; logout clears it
   const r = await api(server, "/api/login", { method: "POST", body: { password: server.password } });
   assert.equal(r.status, 200);
   const sc = r.headers.get("set-cookie");
-  assert.match(sc, /^session=[0-9a-f]{64};/);
+  assert.match(sc, /^session=\d+\.[0-9a-f]{64};/);
   assert.match(sc, /HttpOnly/i);
   assert.match(sc, /SameSite=Lax/i);
   assert.doesNotMatch(sc, /Secure/i, "Secure only in production");

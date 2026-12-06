@@ -5,12 +5,28 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// Only http(s) URLs and same-origin paths may become links: data from buyers, the web or the
+// AI could otherwise smuggle in javascript:/data: URLs. Returns "" for anything else.
+function safeUrl(u) {
+  const s = String(u ?? "").trim();
+  return /^https?:\/\/[^\s"'<>]+$/i.test(s) || /^\/(?![\/\\])[^\s"'<>]*$/.test(s) ? s : "";
+}
+
+// An external link that opens in a new tab, or plain (escaped) text when the URL is not safe.
+function extLink(url, text, attrs = "") {
+  const u = safeUrl(url);
+  return u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"${attrs ? " " + attrs : ""}>${esc(text)}</a>` : esc(text);
+}
+
+// Returns HTML-safe text (callers insert it with innerHTML): the currency code may come from
+// AI output, so an invalid one is never echoed back raw.
 function money(v, currency = "USD") {
   if (v == null || v === "") return "—";
+  const n = Number(v);
   try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: v % 1 ? 2 : 0 }).format(v);
+    return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
   } catch {
-    return `${v} ${currency}`;
+    return `${n} ${String(currency ?? "").replace(/[^A-Za-z]/g, "").slice(0, 3)}`.trim();
   }
 }
 

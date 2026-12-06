@@ -69,7 +69,7 @@ async function openItem(id) {
       form.outerHTML = r.chat_url
         ? `<p><b>Thanks! Your message was sent.</b> Follow the conversation and see the seller's replies here
             (bookmark this private link, it is the only way back to your chat):</p>
-            <p><a class="btn primary" id="chat-link" href="${esc(r.chat_url)}">Open your chat ↗</a></p>`
+            <p><a class="btn primary" id="chat-link" href="${esc(safeUrl(r.chat_url))}">Open your chat ↗</a></p>`
         : `<p><b>Thanks! Your message was sent.</b> The seller will contact you soon.</p>`;
     } catch (err) { toast(err.message); }
   };

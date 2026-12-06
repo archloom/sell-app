@@ -310,21 +310,31 @@ async function processRun(runId) {
   }
 }
 
+// ---------------------------------------------------------------- output validation
+// Model output is untrusted (prompt injection via photos, notes or web pages): bound and
+// normalize everything before it can reach the database or the storefront.
+export const MAX_PRICE = 1e9;
+export const safePrice = (v) =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_PRICE ? Math.round(v * 100) / 100 : null;
+const safeText = (v, max) => String(v ?? "").slice(0, max);
+export const safeCurrency = (v) => (/^[A-Z]{3}$/.test(String(v ?? "").trim().toUpperCase()) ? String(v).trim().toUpperCase() : CURRENCY);
+
 // Map an agent suggestion onto item columns.
 export function listingToItemFields(listing) {
-  return {
-    title: listing.title,
-    description: listing.description,
-    category: listing.category,
-    brand: listing.brand,
-    model: listing.model,
-    condition: listing.condition,
-    currency: listing.currency || CURRENCY,
-    price: listing.price_suggested,
-    price_low: listing.price_low,
-    price_high: listing.price_high,
-    keywords: JSON.stringify(listing.keywords ?? []),
+  const fields = {
+    title: safeText(listing.title, 200),
+    description: safeText(listing.description, 10000),
+    category: safeText(listing.category, 100),
+    brand: safeText(listing.brand, 100),
+    model: safeText(listing.model, 100),
+    currency: safeCurrency(listing.currency),
+    price: safePrice(listing.price_suggested),
+    price_low: safePrice(listing.price_low),
+    price_high: safePrice(listing.price_high),
+    keywords: JSON.stringify((Array.isArray(listing.keywords) ? listing.keywords : []).slice(0, 20).map((k) => safeText(k, 60))),
   };
+  if (CONDITIONS.includes(listing.condition)) fields.condition = listing.condition;
+  return fields;
 }
 
 export const agentConfig = { model: MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };

@@ -3,3 +3,7 @@ data/
 .env
 backups/
 sell-app.zip
+.env.*
+!.env.example
+*.pem
+*.key

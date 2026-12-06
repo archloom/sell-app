@@ -151,6 +151,7 @@ In production:
 - Behind a reverse proxy or a platform load balancer, set `TRUST_PROXY=1` (one proxy hop) so the app sees the real client IP (for the login rate limit) and knows the request was HTTPS. Leave it unset when clients connect directly, otherwise anyone can spoof their IP with an `X-Forwarded-For` header.
 - Health check: `GET /api/health` returns `{"ok":true}` when the database answers.
 - Built in: security headers (Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, HSTS over HTTPS) and a login rate limit (`LOGIN_RATE_LIMIT` attempts per `LOGIN_RATE_WINDOW_MS`, default 10 per 15 minutes per IP).
+- See [SECURITY.md](SECURITY.md) for the threat model, what is protected, known limitations and a full deploy checklist.
 
 ### Docker / Docker Compose on a VPS
 
