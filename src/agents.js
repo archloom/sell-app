@@ -14,8 +14,12 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import fs from "node:fs";
 import path from "node:path";
 import { db, UPLOAD_DIR, photosFor, safeJson, CONDITIONS } from "./db.js";
+import { assertBudget, recordUsage, checkModel } from "./spend.js";
 
-export const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+// Sonnet for the work that needs judgment and web research (identifying the item, the
+// listing, price checks); Haiku, about 20x cheaper, for rewrites and chat reply drafts.
+export const MODEL = checkModel(process.env.CLAUDE_MODEL || "claude-sonnet-5-5", "CLAUDE_MODEL");
+export const LIGHT_MODEL = checkModel(process.env.CLAUDE_LIGHT_MODEL || "claude-haiku-5-5", "CLAUDE_LIGHT_MODEL");
 const CURRENCY = process.env.CURRENCY || "USD";
 const LANGUAGE = process.env.LISTING_LANGUAGE || "English";
 const MAX_PHOTOS_TO_AI = 6;
@@ -23,9 +27,19 @@ const MAX_PHOTOS_TO_AI = 6;
 let _client;
 export function client() {
   // Created lazily so the web app still starts when no credentials are set yet.
-  // Resolves ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
-  if (!_client) _client = new Anthropic();
+  // Uses ANTHROPIC_API_KEY, or else an environment variable named `key`; with neither, the SDK
+  // falls back to an `ant auth login` profile.
+  if (!_client) _client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY || process.env.key || undefined });
   return _client;
+}
+
+// Every Claude call goes through here: refuse new work once the AI budget is spent, and
+// record what each call cost. Requests with `betas` go to the beta endpoint.
+export async function callClaude(feature, params) {
+  assertBudget();
+  const response = params.betas ? await client().beta.messages.create(params) : await client().messages.create(params);
+  recordUsage(feature, response.model || params.model, response.usage);
+  return response;
 }
 
 function locationText() {
@@ -115,7 +129,7 @@ Research this item and write your notes.`,
   // Server-side web search runs inside the API call. A long search turn can stop with
   // `pause_turn`; send the partial assistant turn back so the server continues it.
   for (let i = 0; i < 6; i++) {
-    response = await client().beta.messages.create({
+    response = await callClaude("research", {
       model: MODEL,
       max_tokens: 16000,
       // If the model declines a request, the API retries it on a fallback model
@@ -223,7 +237,7 @@ async function runListing(item, extraNotes, research) {
   // messages.create + parse after the stop_reason check: a refusal (or a max_tokens cut) can come
   // with partial text that does not match the schema, and messages.parse would throw on it first.
   const format = zodOutputFormat(ListingSchema);
-  const response = await client().messages.create({
+  const response = await callClaude("listing", {
     model: MODEL,
     max_tokens: 16000,
     output_config: { effort: "medium", format },
@@ -344,7 +358,7 @@ export function listingToItemFields(listing) {
   return fields;
 }
 
-export const agentConfig = { model: MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };
+export const agentConfig = { model: MODEL, light_model: LIGHT_MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };
 export { safeJson };
 // Shared with feature modules so every agent uses the same model and client
 // (MODEL and client are also exported where they are declared).

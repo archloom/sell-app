@@ -94,7 +94,7 @@ test("full run: researching -> writing -> done, stores result, sources and usage
     { title: "Trek FX 3 listing", url: "https://example.com/2" },
   ]);
   assert.deepEqual(run.usage, {
-    model: "claude-opus-5-5",
+    model: "claude-sonnet-5-5",
     research: { input_tokens: 1000, output_tokens: 200, web_searches: 2 },
     listing: { input_tokens: 500, output_tokens: 300 },
   });
@@ -114,7 +114,7 @@ test("full run: researching -> writing -> done, stores result, sources and usage
     assert.equal(req.path.split("?")[0], "/v1/messages");
     // SDK 1.x sends the key as a bearer token (older versions used x-api-key).
     assert.ok(req.headers.authorization === "Bearer test" || req.headers["x-api-key"] === "test");
-    assert.equal(req.body.model, "claude-opus-5-5");
+    assert.equal(req.body.model, "claude-sonnet-5-5");
     const raw = JSON.stringify(req.body);
     assert.ok(!("thinking" in req.body) || req.body.thinking?.type !== "disabled", "must not send thinking: disabled");
     assert.doesNotMatch(raw, /budget_tokens/);

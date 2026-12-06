@@ -368,7 +368,7 @@ describe("price re-check", () => {
     assert.equal(check.applied, false);
     assert.ok(check.finished_at);
     assert.deepEqual(check.usage, {
-      model: "claude-opus-5-5",
+      model: "claude-sonnet-5-5",
       research: { input_tokens: 800, output_tokens: 150, web_searches: 1 },
       decision: { input_tokens: 300, output_tokens: 80 },
     });
@@ -404,7 +404,7 @@ describe("price re-check", () => {
     assert.match(dText, /Similar sofa - 240 USD/);
     assert.match(dText, /Current asking price: 300 USD/);
     for (const body of [research, decision]) {
-      assert.equal(body.model, "claude-opus-5-5");
+      assert.equal(body.model, "claude-sonnet-5-5");
       assert.ok(!("thinking" in body) || body.thinking?.type !== "disabled", "must not send thinking: disabled");
       assert.doesNotMatch(JSON.stringify(body), /budget_tokens/);
       assert.ok(!("temperature" in body));

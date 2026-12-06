@@ -454,7 +454,7 @@ describe("AI draft", () => {
     assert.equal(r.body.draft.counter_price, 185);
     assert.equal(r.body.draft.reply, "I could do 185, pickup only.");
     assert.equal(r.body.draft.reasoning, "Counter above floor.");
-    assert.equal(r.body.model, "claude-opus-5-5");
+    assert.equal(r.body.model, "claude-haiku-5-5");
     assert.equal(r.body.usage.input_tokens, 10);
     assert.equal(claude.requests.length, 1);
     assert.equal(await msgCount(), before0, "nothing sent automatically");
@@ -464,7 +464,7 @@ describe("AI draft", () => {
   test("request shape: model, structured output, effort; no thinking/temperature/prefill", async () => {
     await draftReq();
     const body = claude.requests[0].body;
-    assert.equal(body.model, "claude-opus-5-5");
+    assert.equal(body.model, "claude-haiku-5-5");
     assert.equal(body.output_config.effort, "low");
     assert.equal(body.output_config.format.type, "json_schema");
     const schema = body.output_config.format.schema;

@@ -6,8 +6,9 @@
 //   npm run ai-check -- --yes --photos ./my-photos   # one item per photo, described only by the photo
 //   npm run ai-check -- --yes --keep          # keep the test database to browse it in the dashboard
 //
-// Needs ANTHROPIC_API_KEY (in .env or the environment). Each item runs about 6 Claude calls
-// (2 with web search), so expect roughly US$0.50-1.50 per item. Nothing touches your real data:
+// Needs ANTHROPIC_API_KEY, or an environment variable named `key` (in .env or the environment).
+// Each item runs about 6 Claude calls (2 with web search) on Sonnet and Haiku, so expect roughly
+// US$0.20-0.60 per item. The cost the app recorded is printed at the end. Nothing touches your real data:
 // the app runs on a temporary database, on its own port.
 //
 // Output: PASS / WARN / FAIL lines in the terminal, and a full report with every generated
@@ -27,10 +28,8 @@ const SAMPLES = [
   { notes: "IKEA POÄNG armchair, birch veneer frame with beige Knisa cushion. About 4 years old, no stains, slight wear on the armrests. Pickup only." },
 ];
 
-// Rough per-million-token prices for claude-opus-5-5, for the cost estimate only.
-const PRICE_IN = 4, PRICE_OUT = 20, PRICE_SEARCH = 10 / 1000;
 
-if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
+if (!process.env.ANTHROPIC_API_KEY && !process.env.key && !process.env.ANTHROPIC_AUTH_TOKEN) {
   console.error("ANTHROPIC_API_KEY is not set. Add it to .env (see .env.example) and run again.");
   process.exit(1);
 }
@@ -75,11 +74,14 @@ async function poll(server, cookie, url, done = (r) => ["done", "failed"].includ
   return last;
 }
 
+let spend = null;
 const dataDir = tempDir("sell-app-ai-check-");
 const server = await startServer({
   dataDir,
   env: {
     ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+    key: process.env.key,
+    AI_BUDGET_USD: "0", // the check has its own small, temporary database; no cap needed
     ...(process.env.ANTHROPIC_AUTH_TOKEN && { ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN }),
     ...(process.env.ANTHROPIC_BASE_URL && { ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL }),
   },
@@ -213,13 +215,14 @@ try {
   record("FAIL", "script", err.message);
   console.error(server.logs.slice(-3000));
 } finally {
+  try { spend = (await api(server, "/api/ai-spend", { cookie: await login(server) })).body; } catch { /* reported as unknown */ }
   await server.stop();
 }
 
-const cost = usage.input / 1e6 * PRICE_IN + usage.output / 1e6 * PRICE_OUT + usage.searches * PRICE_SEARCH;
 const tally = (l) => results.filter((r) => r.level === l).length;
 const summary = `PASS ${tally("PASS")} · WARN ${tally("WARN")} · FAIL ${tally("FAIL")} · ` +
-  `${usage.input.toLocaleString()} input / ${usage.output.toLocaleString()} output tokens, ${usage.searches} web searches, approx. US$${cost.toFixed(2)} (partial: not every step reports usage)`;
+  `${usage.input.toLocaleString()} input / ${usage.output.toLocaleString()} output tokens, ${usage.searches} web searches, cost about US$${spend ? spend.spent_usd.toFixed(2) : "?"}` +
+  (spend ? ` (${spend.by_feature.map((f) => `${f.feature} ${f.model} $${f.cost_usd.toFixed(3)}`).join(", ")})` : "");
 report.splice(1, 0, `\n**${summary}**\n\n${results.map((r) => `- ${r.level} ${r.area}: ${r.msg}`).join("\n")}\n`);
 fs.writeFileSync("ai-check-report.md", report.join("\n"));
 console.log(`\n${summary}\nFull report: ${path.resolve("ai-check-report.md")}`);

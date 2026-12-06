@@ -7,6 +7,13 @@ const STATUSES = ["draft", "listed", "reserved", "sold", "archived"];
 //   SellApp.refresh() - reload stats and the item grid.
 window.SellApp = { editorPanels: [], tabs: [], refresh: () => refresh(), openEditor: (id) => openEditor(id) };
 const state = { filter: "all", q: "", config: null };
+
+// " · AI spend ≈ $1.23 of $150", from the spend summary sent with /api/me.
+function spendText() {
+  const s = state.config?.spend;
+  if (!s) return "";
+  return ` · AI spend ≈ $${Number(s.spent_usd).toFixed(2)}${s.budget_usd ? ` of $${s.budget_usd}` : ""}`;
+}
 let pollTimer = null;
 
 // ------------------------------------------------------------ boot / auth
@@ -286,7 +293,7 @@ function renderAi(m, item, run) {
   panel.innerHTML = `
     <div class="toolbar" style="margin:0">
       <h3 style="margin:0">✨ AI listing assistant</h3>
-      <span class="small muted">${esc(state.config?.model || "")} · prices in ${esc(state.config?.currency || "")} · ${esc(state.config?.language || "")}</span>
+      <span class="small muted">${esc(state.config?.model || "")}${spendText()} · prices in ${esc(state.config?.currency || "")} · ${esc(state.config?.language || "")}</span>
     </div>
     ${run ? `<div class="steps">
         <span class="step ${stepCls("researching")}">1. Identify & research prices ${run.status === "researching" || run.status === "queued" ? '<span class="spinner"></span>' : ""}</span>

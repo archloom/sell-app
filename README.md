@@ -32,15 +32,35 @@ Without it, everything works except the AI button, which will show a "credential
 
 | Variable | What it does |
 |---|---|
-| `ANTHROPIC_API_KEY` | Claude API key |
+| `ANTHROPIC_API_KEY` | Claude API key (an environment variable named `key` works too) |
 | `ADMIN_PASSWORD` | Dashboard password (if unset, a temporary one is printed at startup) |
 | `SESSION_SECRET` | Random string so logins survive restarts |
 | `CURRENCY` | Price currency, e.g. `USD`, `EUR`, `COP`, `MXN` |
 | `LISTING_LANGUAGE` | Language for titles and descriptions, e.g. `English`, `Spanish` |
 | `LOCATION_COUNTRY` / `LOCATION_CITY` / `LOCATION_REGION` | Helps the research agent find local prices (country = 2-letter code) |
-| `CLAUDE_MODEL` | Defaults to `claude-opus-5-5` |
+| `CLAUDE_MODEL` | Model for research, listings and price checks. Default `claude-sonnet-5-5` |
+| `CLAUDE_LIGHT_MODEL` | Model for marketplace versions and chat reply drafts. Default `claude-haiku-5-5` |
+| `AI_BUDGET_USD` | Stop starting new AI work once the estimated spend reaches this many dollars. Default `150`; `0` = no cap |
+| `ALLOW_EXPENSIVE_MODELS` | `true` to allow Opus or Fable models (refused by default to keep costs down) |
 | `MARKETPLACES` | Sites for marketplace versions, e.g. `ebay,wallapop` (default: all) |
 | `PORT`, `DATA_DIR` | Server port and where the database and photos live |
+
+## AI costs and budget
+
+The app uses only Sonnet and Haiku by default:
+
+| Task | Model | Approx. cost |
+|---|---|---|
+| Research + listing (web search) | `claude-sonnet-5-5` ($2 / $10 per million tokens) | US$0.10-0.40 per item |
+| Price re-check (web search) | `claude-sonnet-5-5` | US$0.10-0.30 per check |
+| Marketplace versions | `claude-haiku-5-5` ($0.10 / $0.50 per million tokens) | under US$0.01 |
+| Chat reply draft | `claude-haiku-5-5` | under US$0.01 |
+
+Web searches cost US$0.01 each, and an item uses up to 8.
+
+Every Claude call is recorded in the `ai_usage` table. The dashboard shows the running total next to the model name, and `GET /api/ai-spend` breaks it down by feature. Once the total reaches `AI_BUDGET_USD` (default US$150), the app refuses new AI work with a clear message, and automatic price re-checks pause. The total is an estimate from list prices, so also set a spend limit in the Claude Console.
+
+Setting `CLAUDE_MODEL` or `CLAUDE_LIGHT_MODEL` to an Opus or Fable model stops the app at startup unless `ALLOW_EXPENSIVE_MODELS=true`.
 
 ## How the agents work
 

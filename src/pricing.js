@@ -12,7 +12,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { db, addColumn, safeJson } from "./db.js";
-import { runResearch, client, MODEL, agentConfig } from "./agents.js";
+import { runResearch, client, callClaude, MODEL, agentConfig } from "./agents.js";
+import { assertBudget } from "./spend.js";
 
 export const PRICE_CHECK_DAYS = Math.max(1, Number(process.env.PRICE_CHECK_DAYS) || 7);
 export const AUTO_PRICE_CHECK = process.env.AUTO_PRICE_CHECK === "true";
@@ -270,7 +271,7 @@ async function decide(item, context, research) {
   // messages.create + manual parse (not messages.parse): parse() throws a JSON error on a
   // refusal or truncated response before stop_reason can be checked.
   const format = zodOutputFormat(PriceCheckSchema);
-  const response = await client().messages.create({
+  const response = await callClaude("price_check", {
     model: MODEL,
     max_tokens: 16000,
     output_config: { effort: "medium", format },
@@ -367,6 +368,7 @@ function itemsDueForCheck() {
 }
 
 export async function runScheduledChecks() {
+  try { assertBudget(); } catch (err) { console.warn(`[price checks] skipped: ${err.message}`); return; }
   const due = itemsDueForCheck();
   if (due.length) console.log(`[price checks] re-checking ${due.length} stale item(s)`);
   for (const s of due) await startPriceCheck(s.id, "auto").promise; // one at a time

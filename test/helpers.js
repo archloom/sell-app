@@ -73,6 +73,7 @@ export async function startServer({ env = {}, password = "test-password", dataDi
   // No real API calls from tests unless a test explicitly sets these.
   if (!("ANTHROPIC_API_KEY" in env)) delete childEnv.ANTHROPIC_API_KEY;
   if (!("ANTHROPIC_BASE_URL" in env)) delete childEnv.ANTHROPIC_BASE_URL;
+  if (!("key" in env)) delete childEnv.key; // the app also reads its API key from `key`
   for (const [k, v] of Object.entries(childEnv)) if (v === undefined) delete childEnv[k];
 
   const proc = spawn(process.execPath, ["src/server.js"], { cwd: ROOT, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
@@ -163,7 +164,7 @@ export function fakeMessage({ content = [{ type: "text", text: "ok" }], stop_rea
     id: "msg_1",
     type: "message",
     role: "assistant",
-    model: "claude-opus-5-5",
+    model: "claude-sonnet-5-5",
     content,
     stop_reason,
     stop_sequence: null,

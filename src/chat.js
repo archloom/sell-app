@@ -12,7 +12,8 @@ import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import crypto from "node:crypto";
 import { db, addColumn } from "./db.js";
-import { MODEL, client } from "./agents.js";
+import { LIGHT_MODEL as MODEL, client, callClaude } from "./agents.js";
+import { BudgetError } from "./spend.js";
 
 // ---------------------------------------------------------------- schema
 
@@ -360,7 +361,7 @@ export async function draftReply(item, conv) {
   try {
     // create() + our own parse below: parse() would throw on a refusal's non-JSON text
     // before stop_reason could be checked.
-    response = await client().messages.create({
+    response = await callClaude("chat_draft", {
       model: MODEL,
       max_tokens: 16000,
       output_config: { effort: "low", format },
@@ -368,6 +369,7 @@ export async function draftReply(item, conv) {
       messages: [{ role: "user", content: buildDraftPrompt(item, conv, msgs) }],
     });
   } catch (err) {
+    if (err instanceof BudgetError) throw new HttpError(402, err.message);
     throw new HttpError(502, apiErrorMessage(err));
   }
   if (response.stop_reason === "refusal") {

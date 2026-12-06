@@ -164,7 +164,7 @@ test("generate: 202 + run, polling reaches done, versions stored for exactly the
   const run = await waitMpRun(r.body.id);
   assert.equal(run.status, "done", run.error);
   assert.ok(run.finished_at);
-  assert.deepEqual(run.usage, { model: "claude-opus-5-5", input_tokens: 700, output_tokens: 400 });
+  assert.deepEqual(run.usage, { model: "claude-haiku-5-5", input_tokens: 700, output_tokens: 400 });
 
   const versions = await versionsOf(item.id);
   assert.deepEqual(versions.map((v) => v.marketplace).sort(), ["ebay", "wallapop"]);
@@ -283,7 +283,7 @@ test("the request: model, structured output, no forbidden sampling params, resea
   assert.equal(req.path.split("?")[0], "/v1/messages");
   assert.ok(req.headers.authorization === "Bearer test" || req.headers["x-api-key"] === "test");
   const body = req.body;
-  assert.equal(body.model, "claude-opus-5-5");
+  assert.equal(body.model, "claude-haiku-5-5");
   assert.ok(isListingRequest(body));
   assert.equal(body.output_config.format.type, "json_schema");
   assert.ok(!("thinking" in body) || body.thinking?.type !== "disabled", "must not send thinking: disabled");

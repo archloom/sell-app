@@ -50,7 +50,7 @@ test("login sets an httpOnly session cookie that grants access; logout clears it
   assert.equal(items.status, 200);
   const me = await api(server, "/api/me", { cookie });
   assert.equal(me.body.admin, true);
-  assert.equal(me.body.config.model, "claude-opus-5-5");
+  assert.equal(me.body.config.model, "claude-sonnet-5-5");
 
   const out = await api(server, "/api/logout", { method: "POST", cookie });
   assert.match(out.headers.get("set-cookie"), /session=;/);

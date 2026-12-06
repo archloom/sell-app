@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { db, safeJson } from "./db.js";
-import { MODEL, claudeClient, agentConfig } from "./agents.js";
+import { LIGHT_MODEL as MODEL, callClaude, agentConfig } from "./agents.js";
 
 // ---------------------------------------------------------------- config
 //
@@ -287,7 +287,7 @@ export async function writeVersions(item, ids) {
   // messages.create + parse after the stop_reason check: a refusal (or a max_tokens cut) can come
   // with partial text that does not match the schema, and messages.parse would throw on it first.
   const format = zodOutputFormat(versionsSchema(markets.map((m) => m.id)));
-  const response = await claudeClient().messages.create({
+  const response = await callClaude("marketplaces", {
     model: MODEL,
     max_tokens: 16000,
     output_config: { effort: "medium", format },

@@ -10,6 +10,7 @@ import {
   hydrateItem, hydrateRun, photosFor,
 } from "./db.js";
 import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE } from "./agents.js";
+import { assertBudget, spendSummary } from "./spend.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
@@ -68,7 +69,7 @@ app.post("/api/login", (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/logout", (req, res) => { res.clearCookie("session"); res.json({ ok: true }); });
-app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? agentConfig : undefined }));
+app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? { ...agentConfig, spend: spendSummary() } : undefined }));
 
 // ------------------------------------------------------------------ uploads
 const upload = multer({
@@ -263,6 +264,14 @@ app.post("/api/photos/:id/cover", requireAdmin, (req, res) => {
 });
 
 // ---- AI agents
+// AI budget: refuse to start new AI work once AI_BUDGET_USD is spent (see src/spend.js).
+const AI_ROUTES = [/^\/api\/items\/\d+\/(ai|marketplaces\/generate|price-check)$/, /^\/api\/chats\/\d+\/draft$/];
+app.use((req, res, next) => {
+  if (req.method !== "POST" || !AI_ROUTES.some((r) => r.test(req.path))) return next();
+  try { assertBudget(); next(); } catch (err) { res.status(err.status || 402).json({ error: err.message }); }
+});
+app.get("/api/ai-spend", requireAdmin, (req, res) => res.json(spendSummary()));
+
 app.post("/api/items/:id/ai", requireAdmin, (req, res) => {
   const item = getItem(req.params.id);
   if (!item) return res.status(404).json({ error: "Not found" });
@@ -332,5 +341,7 @@ export { app }; // for the route-auth sweep in test/security.test.js
 app.listen(PORT, () => {
   console.log(`Storefront: http://localhost:${PORT}`);
   console.log(`Admin:      http://localhost:${PORT}/admin`);
-  console.log(`AI model:   ${agentConfig.model} (prices in ${agentConfig.currency}, listings in ${agentConfig.language})`);
+  console.log(`AI models:  ${agentConfig.model} (research, listings, price checks), ${agentConfig.light_model} (marketplace versions, chat drafts)`);
+  console.log(`AI budget:  ${spendSummary().budget_usd ? "$" + spendSummary().spent_usd.toFixed(2) + " of $" + spendSummary().budget_usd + " used" : "no cap"} (AI_BUDGET_USD)`);
+  console.log(`Listings:   (prices in ${agentConfig.currency}, listings in ${agentConfig.language})`);
 });
