@@ -53,6 +53,11 @@ CREATE INDEX IF NOT EXISTS idx_price_checks_item ON price_checks(item_id, id);
 
 addColumn("items", "listed_at", "TEXT");
 
+// Items created directly as `listed` (POST /api/items) never go through updateItem().
+db.exec(`CREATE TRIGGER IF NOT EXISTS items_listed_at_on_insert AFTER INSERT ON items
+  WHEN NEW.status = 'listed' AND NEW.listed_at IS NULL
+  BEGIN UPDATE items SET listed_at = datetime('now') WHERE id = NEW.id; END`);
+
 // Backfill (idempotent, so effectively once): current price of items without history,
 // and listed_at for items that are already listed or reserved.
 db.prepare(`
@@ -147,7 +152,8 @@ export function insights() {
     SELECT i.id, i.category, i.price, i.sold_price, i.sold_at, i.currency,
       COALESCE(i.sold_price, i.price) AS revenue,
       julianday(i.sold_at) - julianday(COALESCE(i.listed_at, i.created_at)) AS days_to_sell,
-      (SELECT h.price FROM price_history h WHERE h.item_id=i.id ORDER BY h.created_at, h.id LIMIT 1) AS first_price
+      -- No history row means the price never changed since creation: first price = price.
+      COALESCE((SELECT h.price FROM price_history h WHERE h.item_id=i.id ORDER BY h.created_at, h.id LIMIT 1), i.price) AS first_price
     FROM items i WHERE i.status='sold' AND i.sold_at IS NOT NULL`).all();
 
   // Revenue by month: from the first sale (at most 12 months back, at least 6) to this month.
@@ -261,10 +267,13 @@ Price history: ${c.price_history.length ? c.price_history.map((h) => `${h.date}:
 }
 
 async function decide(item, context, research) {
-  const response = await client().messages.parse({
+  // messages.create + manual parse (not messages.parse): parse() throws a JSON error on a
+  // refusal or truncated response before stop_reason can be checked.
+  const format = zodOutputFormat(PriceCheckSchema);
+  const response = await client().messages.create({
     model: MODEL,
     max_tokens: 16000,
-    output_config: { effort: "medium", format: zodOutputFormat(PriceCheckSchema) },
+    output_config: { effort: "medium", format },
     system: DECIDE_SYSTEM,
     messages: [{
       role: "user",
@@ -282,11 +291,16 @@ Should the seller keep, drop or raise the price?`,
   if (response.stop_reason === "refusal") {
     throw new Error(`Price agent declined: ${response.stop_details?.explanation ?? "no reason given"}`);
   }
-  if (!response.parsed_output) {
+  const text = response.content.find((b) => b.type === "text")?.text;
+  let result;
+  try {
+    if (!text) throw new Error("empty response");
+    result = format.parse(text);
+  } catch {
     throw new Error(`Price agent returned no valid recommendation (stop_reason: ${response.stop_reason})`);
   }
   return {
-    result: response.parsed_output,
+    result,
     usage: { input_tokens: response.usage.input_tokens, output_tokens: response.usage.output_tokens },
   };
 }
@@ -341,11 +355,15 @@ async function processCheck(id) {
 
 // ---------------------------------------------------------------- scheduler (opt-in)
 
-// Stale items with no re-check (of any outcome) in the last PRICE_CHECK_DAYS days.
+// Stale items with no re-check (of any outcome) in the last PRICE_CHECK_DAYS days, limited to
+// what is left of the daily cap (runs after a restart count against the same 24 hours).
 function itemsDueForCheck() {
+  const autoToday = db.prepare(
+    "SELECT COUNT(*) AS n FROM price_checks WHERE trigger='auto' AND julianday('now') - julianday(created_at) < 1"
+  ).get().n;
   return staleItems().filter((s) => !db.prepare(
     `SELECT 1 FROM price_checks WHERE item_id=? AND julianday('now') - julianday(created_at) < ? LIMIT 1`
-  ).get(s.id, PRICE_CHECK_DAYS)).slice(0, AUTO_CHECKS_PER_DAY);
+  ).get(s.id, PRICE_CHECK_DAYS)).slice(0, Math.max(0, AUTO_CHECKS_PER_DAY - autoToday));
 }
 
 export async function runScheduledChecks() {
