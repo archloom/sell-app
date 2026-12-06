@@ -46,3 +46,30 @@ test("my feature", async () => {
 
 Each `startServer()` is a separate process with its own database, so files run in parallel
 safely. Always `await server.stop()` in `after()`; it also deletes the temp data folder.
+
+## End-to-end tests
+
+```bash
+npm run e2e                            # all files matching e2e/*.e2e.js (about 30 s)
+node --test e2e/sale.e2e.js            # one file
+```
+
+Browser tests with `node:test` and the `playwright` library (headless Chromium). Playwright is not a
+package.json dependency: it must already be installed where Node's CommonJS resolution finds it
+(e.g. a global install); `e2e/harness.js` loads it with `createRequire`. `npm test` does not run them.
+
+Each file starts its own server (fresh `DATA_DIR`, random port), a fake Claude API whose default
+handler answers each kind of AI request (research, listing, marketplace versions, chat draft,
+price decision; see `requestKind()` in `e2e/harness.js`) and one Chromium. Tests fail on any page
+error or unexpected console error (`env.assertClean()`; expected ones are allowed with `env.allowOnce()`).
+
+| File | Covers |
+|---|---|
+| `listing.e2e.js` | Create item with photos + notes, AI listing steps, apply all, edit, list; marketplace versions (generate, counters, copy buttons via the clipboard, posted + grid badge) |
+| `sale.e2e.js` | Full sale: store search, inquiry with offer, buyer chat, unread chat, min price, AI-drafted reply, polling, new offer, accept + reserve, sold price, storefront, Insights, price history |
+| `pricing.e2e.js` | Stale reminder, re-check from the editor (edit + apply), re-check and apply from the Insights stale list |
+| `inquiries-auth.e2e.js` | Inquiries mark read / delete / empty state; wrong password, Enter to submit, logout, expired session |
+| `edge.e2e.js` | Empty states, HTML/script text shown as text, long text, no / 12 photos, price 0 / empty, EUR / COP, keyboard |
+| `mobile.e2e.js` | iPhone 13 emulation of the store, item modal, buyer chat, login and dashboard: horizontal overflow, clipped/overlapping buttons, content spilling out of cards |
+
+Screenshots are written to `$E2E_SHOTS_DIR` (default `<os tmpdir>/sell-app-e2e-shots`), outside the repo.

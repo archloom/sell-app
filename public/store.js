@@ -13,7 +13,7 @@ function render() {
   $("#count").textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
   $("#empty").hidden = shown.length > 0;
   $("#grid").innerHTML = shown.map((i) => `
-    <div class="card item" data-id="${i.id}">
+    <div class="card item" data-id="${i.id}" tabindex="0" role="button">
       <div class="thumb" style="${i.photos[0] ? `background-image:url('${i.photos[0].url}')` : ""}">
         ${i.photos[0] ? "" : "No photo"}
         ${i.status === "reserved" ? '<span class="badge reserved">Reserved</span>' : ""}
@@ -24,7 +24,10 @@ function render() {
         <div class="muted small">${esc(CONDITION_LABELS[i.condition] || "")}${i.category ? " · " + esc(i.category) : ""}</div>
       </div>
     </div>`).join("");
-  document.querySelectorAll(".card.item").forEach((c) => (c.onclick = () => openItem(c.dataset.id)));
+  document.querySelectorAll(".card.item").forEach((c) => {
+    c.onclick = () => openItem(c.dataset.id);
+    c.onkeydown = (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); c.click(); } };
+  });
 }
 
 async function openItem(id) {

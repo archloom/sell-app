@@ -14,6 +14,7 @@ async function boot() {
   const me = await api("/api/me");
   $("#login").hidden = me.admin;
   $("#app").hidden = !me.admin;
+  if (!me.admin) $("#login-form input[name=password]").focus(); // autofocus does not apply to a hidden form
   if (me.admin) {
     state.config = me.config;
     setupTabs();
@@ -28,6 +29,22 @@ $("#login-form").onsubmit = async (e) => {
     boot();
   } catch (err) { $("#login-error").textContent = err.message; }
 };
+// A failed API call that nothing caught (e.g. the session ended in another tab): show the
+// login form on 401, otherwise the error message, instead of failing silently.
+function showLogin(message) {
+  $("#modal-root .close")?.click();
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  $("#login-error").textContent = message;
+  $("#login-form input[name=password]").focus();
+}
+window.addEventListener("unhandledrejection", (e) => {
+  const err = e.reason;
+  if (!err?.status) return;
+  e.preventDefault();
+  if (err.status === 401) { if (!$("#app").hidden) showLogin("Your session has ended. Please log in again."); }
+  else toast(err.message);
+});
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
 
 function setupTabs() {
@@ -73,7 +90,7 @@ async function loadItems() {
   const items = await api(`/api/items?${params}`);
   $("#items-empty").hidden = items.length > 0;
   $("#items").innerHTML = items.map((i) => `
-    <div class="card item" data-id="${i.id}">
+    <div class="card item" data-id="${i.id}" tabindex="0" role="button">
       <div class="thumb" style="${i.photos[0] ? `background-image:url('${i.photos[0].url}')` : ""}">
         ${i.photos[0] ? "" : "No photo"}
         <span class="badge ${i.status}">${i.status}</span>
@@ -87,7 +104,10 @@ async function loadItems() {
         </div>
       </div>
     </div>`).join("");
-  document.querySelectorAll("#items .card").forEach((c) => (c.onclick = () => openEditor(c.dataset.id)));
+  document.querySelectorAll("#items .card").forEach((c) => {
+    c.onclick = () => openEditor(c.dataset.id);
+    c.onkeydown = (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); c.click(); } };
+  });
 }
 
 let qTimer;
