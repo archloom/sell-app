@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, "feature/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t sell-app:ci .
+      - name: Run container and check /api/health
+        run: |
+          docker run -d --name sell-app -p 3000:3000 -e ADMIN_PASSWORD=ci-password sell-app:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs sell-app
+          exit 1
+      - name: Stop container
+        if: always()
+        run: docker rm -f sell-app || true
