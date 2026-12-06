@@ -25,7 +25,7 @@
     if (stats && stats.children.length) {
       stats.querySelectorAll(".stat.chat-unread").forEach((el) => el.remove());
       stats.insertAdjacentHTML("beforeend",
-        `<div class="stat chat-unread"><div class="k">${t("Unread chats")}</div><div class="v">${u.conversations}</div></div>`);
+        `<div class="stat chat-unread"><div class="k">${state.config?.whatsapp ? t("New offers") : t("Unread chats")}</div><div class="v">${u.conversations}</div></div>`);
     }
   }
   // admin.js re-renders #stats on every refresh; add our card back each time.
@@ -48,7 +48,7 @@
     if (!root.querySelector(".chats-layout")) {
       root.innerHTML = `<div class="chats-layout">
         <div class="card chat-list" id="chat-list"></div>
-        <div class="card chat-thread" id="chat-thread"><div class="empty">${t("Select a conversation")}</div></div>
+        <div class="card chat-thread" id="chat-thread"><div class="empty">${(state.config?.whatsapp ? t("Select an offer") : t("Select a conversation"))}</div></div>
       </div>`;
     }
     await loadList();
@@ -101,7 +101,7 @@
   async function loadThread(id, { keepCompose = false } = {}) {
     let c;
     try { c = await api(`/api/chats/${id}`); } catch (err) {
-      if (err.status === 404) { S.selected = null; $("#chat-thread", S.root).innerHTML = `<div class="empty">${t("Select a conversation")}</div>`; }
+      if (err.status === 404) { S.selected = null; $("#chat-thread", S.root).innerHTML = `<div class="empty">${(state.config?.whatsapp ? t("Select an offer") : t("Select a conversation"))}</div>`; }
       return;
     }
     if (S.selected !== id) return; // user switched while loading
@@ -127,8 +127,8 @@
         </div>
         <div class="toolbar" style="margin:0">
           ${waNumber(c.buyer_contact) ? `<button class="small primary" data-act="whatsapp">${t("WhatsApp")}</button>` : ""}
-          <button class="ghost small" data-act="copy-link" title="${t("Copy the buyer's private chat link")}">${t("Copy buyer link")}</button>
-          ${c.status === "closed" ? `<button class="small" data-act="reopen">${t("Reopen")}</button>` : `<button class="small" data-act="close">${t("Close chat")}</button>`}
+          <button class="ghost small" data-act="copy-link" title="${t("Copy the buyer's private chat link")}">${state.config?.whatsapp ? t("Copy order link") : t("Copy buyer link")}</button>
+          ${c.status === "closed" ? `<button class="small" data-act="reopen">${t("Reopen")}</button>` : `<button class="small" data-act="close">${state.config?.whatsapp ? t("Close offer") : t("Close chat")}</button>`}
           ${c.status === "agreed" ? `<button class="small" data-act="reopen">${t("Undo deal")}</button>` : ""}
           <button class="ghost small danger" data-act="delete">${t("Delete")}</button>
         </div>
@@ -205,7 +205,7 @@
         if (!confirm(t("Delete this conversation and all its messages?"))) return;
         await api(`/api/chats/${c.id}`, { method: "DELETE" });
         S.selected = null;
-        $("#chat-thread", S.root).innerHTML = `<div class="empty">${t("Select a conversation")}</div>`;
+        $("#chat-thread", S.root).innerHTML = `<div class="empty">${(state.config?.whatsapp ? t("Select an offer") : t("Select a conversation"))}</div>`;
         await loadList();
         return updateUnread();
       }

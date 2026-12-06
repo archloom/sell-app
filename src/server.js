@@ -12,7 +12,7 @@ import {
 import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE, runHooks } from "./agents.js";
 import { startMarketplaceRun, MARKETPLACES, latestMpRun } from "./marketplaces.js";
 import { assertBudget, spendSummary } from "./spend.js";
-import { register as registerI18n } from "./i18n.js";
+import { register as registerI18n, STORE_NAME, tr } from "./i18n.js";
 import { register as registerSettings, publicPaymentMethods, getSettings } from "./settings.js";
 import { makePretty, cutoutAvailable } from "./cutout.js";
 import { register as registerPayments, paymentsEnabled } from "./payments.js";
@@ -418,6 +418,34 @@ registerPricing(app, { requireAdmin, wrap, getItem, updateItem });
 // ------------------------------------------------------------------ static
 registerI18n(app);
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));
+// The store page with a link preview (title, price, photo) for chat apps such as WhatsApp.
+const INDEX_HTML = fs.readFileSync(path.resolve("public/index.html"), "utf8");
+const attr = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const storePage = (req, res) => {
+  const base = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, "")
+    : process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `${req.protocol}://${req.get("host")}`;
+  const name = STORE_NAME || "For Sale";
+  const id = /^\d+$/.test(String(req.query.item ?? "")) ? Number(req.query.item) : null;
+  const item = id ? db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE id=? AND status IN ('listed','reserved')`).get(id) : null;
+  let title = name, desc = tr("Second-hand items for sale. Contact us on WhatsApp or pay online."), image = "", url = `${base}/`;
+  if (item) {
+    const price = item.price != null ? ` · $${Number(item.price).toLocaleString("en-US")} ${item.currency}` : "";
+    title = `${item.title}${price}`;
+    desc = String(item.description || "").replace(/\s+/g, " ").slice(0, 200) || name;
+    const photo = photosFor(item.id)[0];
+    if (photo) image = base + photo.url;
+    url = `${base}/?item=${item.id}`;
+  }
+  const meta = [
+    `<meta property="og:site_name" content="${attr(name)}" />`, `<meta property="og:type" content="website" />`,
+    `<meta property="og:title" content="${attr(title)}" />`, `<meta property="og:description" content="${attr(desc)}" />`,
+    `<meta name="description" content="${attr(desc)}" />`, `<meta property="og:url" content="${attr(url)}" />`,
+    image ? `<meta property="og:image" content="${attr(image)}" />` : "",
+  ].filter(Boolean).join("\n  ");
+  res.set("Cache-Control", "no-cache").type("html").send(INDEX_HTML.replace("</head>", `  ${meta}\n</head>`));
+};
+app.get("/", storePage);
+app.get("/index.html", storePage);
 app.use(express.static(path.resolve("public")));
 app.get("/admin", (req, res) => res.sendFile(path.resolve("public/admin.html")));
 

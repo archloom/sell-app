@@ -120,3 +120,12 @@ test("the pay link is public on the item page, the bank account is not", async (
   assert.ok(!JSON.stringify(pub).includes("012180001234567890"));
   await api(server, "/api/settings", { method: "PUT", cookie, body: { payment_link: "" } });
 });
+
+test("an item link carries a preview (title, price, photo) and escapes the title", async () => {
+  const item = await listedItem();
+  await api(server, `/api/items/${item.id}`, { method: "PATCH", cookie, body: { title: 'Mesa "roble" <b>' } });
+  const html = (await api(server, `/?item=${item.id}`)).body;
+  assert.match(html, /og:title" content="Mesa &#34;roble&#34; &#60;b&#62;/);
+  assert.match((await api(server, "/")).body, /og:site_name/);
+  assert.match((await api(server, "/?item=999999")).body, /og:title/);
+});

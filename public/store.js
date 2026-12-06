@@ -72,7 +72,6 @@ async function openItem(id) {
         <p class="muted small">${esc(CONDITION_LABELS[item.condition] || "")}
           ${item.brand ? " · " + esc(item.brand) : ""}${item.model ? " " + esc(item.model) : ""}</p>
         ${mp ? `<p class="pay-pill">💳 ${t("Pay with Mercado Pago: credit or debit card")}${item.payment.msi ? ` · <b>${t("months without interest with participating cards")}</b>` : ""}</p>` : ""}
-        <p class="desc">${esc(item.description)}</p>
         ${canAsk ? `
         <div class="panel">
           ${wa ? `<p class="choice-title">${t("Contact us on WhatsApp or pay now:")}</p>
@@ -81,7 +80,7 @@ async function openItem(id) {
               ${item.payment?.online ? `<button type="button" class="pay big" id="buy-full">💳 ${t("Pay {price}", { price: money(item.price, item.currency) })}</button>`
                 : `<a class="btn pay big" id="buy-full" target="_blank" rel="noopener" href="${esc(item.payment?.pay_url || waBuy)}">💳 ${t("Pay {price}", { price: money(item.price, item.currency) })}</a>`}
             </div>
-            ${!item.payment?.online && item.payment?.pay_url ? `<p class="small muted pay-note">${t("To pay: enter {price} in Mercado Pago, then send us your receipt on WhatsApp.", { price: money(item.price, item.currency) })} <a id="wa-receipt" target="_blank" rel="noopener" href="${esc(waPaid)}">${t("Send receipt")}</a></p>` : ""}
+            ${!item.payment?.online && item.payment?.pay_url ? `<p class="small muted pay-note">${t("Enter {price} in Mercado Pago and send us your receipt.", { price: money(item.price, item.currency) })} <a id="wa-receipt" target="_blank" rel="noopener" href="${esc(waPaid)}">${t("Send receipt")}</a></p>` : ""}
             <button type="button" class="big" id="offer-open">🏷️ ${t("Make an offer")}</button>
             ${offersHtml}
             <details id="offer-box"><summary>${t("Make an offer")}</summary>` : `${offersHtml}<h3>${t("Interested? Make an offer or ask a question")}</h3>`}
@@ -97,10 +96,11 @@ async function openItem(id) {
             <p><button class="primary" type="submit">${wa ? t("Send by WhatsApp") : t("Send")}</button>
               ${item.payment?.online ? `<button type="button" class="ai" id="buy-now">${t("Buy now for {price}", { price: money(item.price, item.currency) })}</button>` : ""}</p>
             ${item.payment?.online ? `<p class="small muted">${t("Buy now: pay the full price online with Mercado Pago. Or send an offer and pay once the seller accepts.")}</p>` : ""}
-            ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${t("You get the payment details in your private chat once the seller accepts.")}</p>` : ""}
+            ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${(wa ? t("You get the payment details on your order page once the seller accepts.") : t("You get the payment details in your private chat once the seller accepts."))}</p>` : ""}
           </form>
           ${wa ? "</details>" : ""}
         </div>` : ""}
+        <p class="desc">${esc(item.description)}</p>
       </div>
     </div>`);
   m.root.addEventListener("closed", () => history.replaceState(null, "", location.pathname));
@@ -111,7 +111,7 @@ async function openItem(id) {
   const box = $("#offer-box", m.el);
   const openOffer = (field) => { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); $(`[name=${field}]`, box)?.focus(); };
   const offerOpen = $("#offer-open", m.el);
-  if (offerOpen) offerOpen.onclick = () => openOffer("offer");
+  if (offerOpen) offerOpen.onclick = () => (box.open ? (box.open = false) : openOffer("offer"));
   const buyFull = $("#buy-full", m.el);
   if (buyFull) buyFull.addEventListener("click", () => {
     interest(id, "buy");

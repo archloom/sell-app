@@ -181,3 +181,18 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-
 .offers ul { margin: 4px 0 0; padding-left: 18px; }
 .btn.pay, button.pay { background: #009ee3; border-color: #009ee3; color: #fff; }
 .pay-note { margin: -4px 0 10px; }
+
+/* ---- UX pass */
+#offer-box > summary { display: none; }
+body.wa-on .tab[data-view=inquiries] { display: none; }
+.pay-note a { white-space: nowrap; }
+@media (max-width: 640px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid .card h3, .grid .card .title { font-size: 14px; }
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .stats .stat { padding: 8px 10px; }
+  .stats .stat .k { font-size: 10px; }
+  .stats .stat .v { font-size: 17px; }
+  .gallery-main { aspect-ratio: 4 / 3; }
+  header.top #search { max-width: none !important; flex-basis: 100%; }
+}

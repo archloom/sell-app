@@ -12,7 +12,7 @@ function t(s, vars) {
 // Static HTML: translate text nodes, a few attributes, and whole elements marked data-i18n
 // (their innerHTML, with whitespace collapsed, is the dictionary key).
 function translatePage(root = document) {
-  if (I18N.lang === "en") return;
+  if (!Object.keys(I18N.dict).length) return;
   document.documentElement.lang = I18N.lang;
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   root.querySelectorAll("[data-i18n]").forEach((el) => { const k = norm(el.innerHTML); if (I18N.dict[k]) el.innerHTML = I18N.dict[k]; });

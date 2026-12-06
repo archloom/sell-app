@@ -114,5 +114,12 @@
  "Pay {price}": "Pagar {price}",
  "To pay: enter {price} in Mercado Pago, then send us your receipt on WhatsApp.": "Para pagar: escribe {price} en Mercado Pago y luego envíanos tu comprobante por WhatsApp.",
  "Send receipt": "Enviar comprobante",
- "Hi! I paid for: {title} ({price}). Here is my receipt.": "¡Hola! Ya pagué: {title} ({price}). Aquí está mi comprobante."
+ "Hi! I paid for: {title} ({price}). Here is my receipt.": "¡Hola! Ya pagué: {title} ({price}). Aquí está mi comprobante.",
+ "You get the payment details on your order page once the seller accepts.": "Recibirás los datos de pago en tu página de pedido cuando el vendedor acepte.",
+ "Enter {price} in Mercado Pago and send us your receipt.": "Escribe {price} en Mercado Pago y envíanos tu comprobante.",
+ "New offers": "Ofertas nuevas",
+ "Select an offer": "Elige una oferta",
+ "Copy order link": "Copiar enlace del pedido",
+ "Close offer": "Cerrar oferta",
+ "Second-hand items for sale. Contact us on WhatsApp or pay online.": "Artículos de segunda mano en venta. Contáctanos por WhatsApp o paga en línea."
 }

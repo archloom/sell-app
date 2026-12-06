@@ -29,6 +29,7 @@ async function boot() {
   if (!me.admin) $("#login-form input[name=password]").focus(); // autofocus does not apply to a hidden form
   if (me.admin) {
     state.config = me.config;
+    document.body.classList.toggle("wa-on", !!me.config?.whatsapp);
     setupTabs();
     refresh();
   }
@@ -88,7 +89,7 @@ async function loadStats() {
     [t("Sold"), s.byStatus.sold || 0],
     [t("Value listed"), money(s.listedValue, c)],
     [t("Earned"), money(s.soldTotal, c)],
-    [t("Unread messages"), s.unread],
+    ...(state.config?.whatsapp ? [] : [[t("Unread messages"), s.unread]]),
   ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
   $("#unread-badge").innerHTML = s.unread ? `<span class="badge sold">${s.unread}</span>` : "";
 
@@ -115,7 +116,7 @@ async function loadItems() {
           ${i.status === "draft" && i.ai_status === "done" && i.title ? `<span class="badge ready">${t("Ready to review")}</span>` : ""}
           ${i.ai_status === "failed" && !i.title ? `<span class="badge failed">${t("AI failed")}</span>` : ""}
           ${i.status !== "draft" && (i.views || i.wa_clicks) ? `<span class="interest" title="${t("People who opened it · taps on WhatsApp · taps on Buy")}">👁 ${i.views || 0} · 💬 ${i.wa_clicks || 0} · 🛒 ${i.buy_clicks || 0}</span>` : ""}
-          ${i.unread ? `<span class="badge sold">${i.unread === 1 ? t("1 new msg") : t("{n} new msg", { n: i.unread })}</span>` : ""}
+          ${i.unread && !state.config?.whatsapp ? `<span class="badge sold">${i.unread === 1 ? t("1 new msg") : t("{n} new msg", { n: i.unread })}</span>` : ""}
         </div>
       </div>
     </div>`).join("");

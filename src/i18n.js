@@ -19,6 +19,13 @@ function loadDict(lang) {
 }
 const dict = loadDict(UI_LANGUAGE);
 
+// The shop's name, shown as the page title and heading. STORE_NAME overrides it.
+export const STORE_NAME = (process.env.STORE_NAME || (UI_LANGUAGE === "es" ? "El Bazar" : "")).trim().slice(0, 60);
+if (STORE_NAME) {
+  dict["Seller Dashboard"] = `${STORE_NAME} · ${dict["Seller Dashboard"] || "Seller Dashboard"}`;
+  dict["For Sale"] = STORE_NAME;
+}
+
 export const tr = (s, vars) => {
   let out = dict[s] ?? s;
   if (vars) for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{${k}}`, String(v));
