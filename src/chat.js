@@ -100,6 +100,7 @@ function text(v, field, max, { required = true } = {}) {
 
 export function parseOffer(v) {
   if (v === "" || v == null) return null;
+  if (typeof v !== "number" && typeof v !== "string") throw new HttpError(400, "Offer must be a positive number");
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0 || n > LIMITS.maxOffer) throw new HttpError(400, "Offer must be a positive number");
   return Math.round(n * 100) / 100;
@@ -355,11 +356,14 @@ export async function draftReply(item, conv) {
   const msgs = messagesFor(conv.id);
   if (!msgs.length) throw new HttpError(400, "There are no messages to reply to yet");
   let response;
+  const format = zodOutputFormat(DraftSchema);
   try {
-    response = await client().messages.parse({
+    // create() + our own parse below: parse() would throw on a refusal's non-JSON text
+    // before stop_reason could be checked.
+    response = await client().messages.create({
       model: MODEL,
       max_tokens: 16000,
-      output_config: { effort: "low", format: zodOutputFormat(DraftSchema) },
+      output_config: { effort: "low", format },
       system: DRAFT_SYSTEM,
       messages: [{ role: "user", content: buildDraftPrompt(item, conv, msgs) }],
     });
@@ -369,10 +373,14 @@ export async function draftReply(item, conv) {
   if (response.stop_reason === "refusal") {
     throw new HttpError(422, `The AI declined to draft a reply: ${response.stop_details?.explanation ?? "no reason given"}`);
   }
-  if (!response.parsed_output) {
-    throw new HttpError(502, `The AI returned no valid draft (stop_reason: ${response.stop_reason})`);
+  let parsed = null;
+  try {
+    parsed = format.parse(response.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+  } catch { /* handled below */ }
+  if (!parsed) {
+    throw new HttpError(502, `The AI returned no valid draft (stop_reason: ${response.stop_reason}). Try again.`);
   }
-  const draft = enforceDraft(response.parsed_output, item, latestOffer(conv.id, "buyer"));
+  const draft = enforceDraft(parsed, item, latestOffer(conv.id, "buyer"));
   return {
     draft,
     model: MODEL,
