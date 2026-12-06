@@ -410,3 +410,10 @@ test("production refuses to start with the example ADMIN_PASSWORD", async () => 
     /Refusing to start: ADMIN_PASSWORD is a default value/,
   );
 });
+
+test("production refuses to start without ADMIN_PASSWORD (no temporary password)", async () => {
+  await assert.rejects(
+    startServer({ env: { NODE_ENV: "production", ADMIN_PASSWORD: undefined } }),
+    /Refusing to start: set ADMIN_PASSWORD/,
+  );
+});

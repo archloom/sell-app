@@ -211,6 +211,34 @@ shop.example.com {
 
 To update: `git pull && docker compose up -d --build`. Without Compose: `docker build -t sell-app . && docker run -d --init -p 127.0.0.1:3000:3000 --env-file .env -v sell-data:/data sell-app`.
 
+### Railway
+
+Railway builds the `Dockerfile` automatically and serves the app over HTTPS.
+
+1. **New project → Deploy from GitHub repo →** `archloom/sell-app`. Railway may start a first deploy straight away; it fails until the variables below are set. That is expected.
+2. **Add a volume:** right-click the project canvas (or press ⌘K / Ctrl+K) → *Volume*, connect it to the service, and set the mount path to **`/data`**. A service can have only one volume, and a service with a volume runs a single replica, which is what this app needs (SQLite).
+3. **Variables** (service → *Variables*):
+
+   | Variable | Value |
+   |---|---|
+   | `ADMIN_PASSWORD` | a long random password (required: production refuses to start without one) |
+   | `SESSION_SECRET` | a long random string, e.g. from `openssl rand -hex 32` |
+   | `ANTHROPIC_API_KEY` | your Claude API key |
+   | `RAILWAY_RUN_UID` | `0` (Railway mounts volumes as root; the image's user cannot write to `/data` otherwise) |
+   | `TRUST_PROXY` | `1` |
+   | `PORT` | `3000` |
+   | `BACKUP_DIR` | `/data/backups` (the only persistent disk is the volume) |
+   | `AI_BUDGET_USD` | `150`, or your own limit |
+   | `CURRENCY`, `LISTING_LANGUAGE`, `LOCATION_COUNTRY`, `LOCATION_CITY` | your settings, e.g. `COP`, `Spanish`, `CO`, `Bogotá` |
+
+   `NODE_ENV=production` and `DATA_DIR=/data` come from the image; leave them unset.
+4. **Settings → Deploy → Healthcheck path:** `/api/health`.
+5. **Settings → Networking → Generate Domain** (or add your own domain); if it asks for a port, enter `3000`. Open `https://<domain>/admin` and log in with `ADMIN_PASSWORD`.
+
+Every push to `main` redeploys. With a volume there is a short downtime during each redeploy.
+
+To keep a copy off Railway, download the volume's files with the [Railway CLI](https://docs.railway.com/cli/volume) (`railway volume files download ...`).
+
 ### Render
 
 Create a **Web Service** from the repo with the Docker runtime (or the Node runtime: build `npm ci --omit=dev`, start `npm start`). Add a **persistent disk** mounted at `/data` and set `DATA_DIR=/data`, `NODE_ENV=production`, `TRUST_PROXY=1` and the other variables in the dashboard. Set the health check path to `/api/health`. Render provides HTTPS. Disks need a paid instance type and only allow a single instance, which is what this app expects (SQLite, in-memory rate limit).

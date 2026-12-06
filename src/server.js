@@ -33,6 +33,11 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => process.exit(0));
 // ------------------------------------------------------------------ auth
 // Single-owner admin login. Set ADMIN_PASSWORD in .env; otherwise a random one is printed at startup.
 let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD && process.env.NODE_ENV === "production") {
+  // A temporary password would change at every redeploy and lock the owner out.
+  console.error("Refusing to start: set ADMIN_PASSWORD (a long random password) for production.");
+  process.exit(1);
+}
 if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(6).toString("hex");
   console.warn(`\n  ADMIN_PASSWORD not set - using temporary password: ${ADMIN_PASSWORD}\n`);

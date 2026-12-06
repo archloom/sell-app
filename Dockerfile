@@ -26,7 +26,8 @@ COPY scripts ./scripts
 # Run as the unprivileged "node" user (uid 1000) that ships with the official image.
 RUN mkdir -p /data /backups && chown node:node /data /backups
 USER node
-VOLUME ["/data"]
+# No VOLUME instruction: docker-compose.yml declares the volumes, and hosts such as Railway
+# attach their own volume at /data.
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
