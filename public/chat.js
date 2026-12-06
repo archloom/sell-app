@@ -31,7 +31,8 @@
       if (stats.children.length && !stats.querySelector(".stat.chat-unread")) updateUnread();
     }).observe(stats, { childList: true });
   }
-  window.addEventListener("load", () => { watchStats(); setTimeout(updateUnread, 300); });
+  // (Only when logged in: on the login screen the call would just fail with 401.)
+  window.addEventListener("load", () => { watchStats(); setTimeout(() => { if (!$("#app").hidden) updateUnread(); }, 300); });
 
   // ------------------------------------------------------------ Chats tab
   SellApp.tabs.push({ id: "chats", label: "Chats", render });

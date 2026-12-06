@@ -5,6 +5,7 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
+    "e2e": "node --test --test-concurrency=2 \"e2e/*.e2e.js\"",
     "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "ai-check": "node --env-file-if-exists=.env scripts/ai-check.js"
   },
