@@ -157,3 +157,6 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-
 .extras dl { padding-left: 0; }
 .extras dt { font-weight: 600; margin-top: 4px; }
 .extras dd { margin: 0 0 2px; color: var(--muted); }
+.answers label { display: block; margin: 6px 0; font-weight: 500; }
+.answers input { margin-top: 3px; }
+.answers button { margin-top: 6px; }

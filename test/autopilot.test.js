@@ -93,3 +93,19 @@ test("a manual re-run waits for review; publishing needs a title and a price", a
   assert.equal((await getItem(blank.id)).title, "", "a manual run does not change the item until applied");
   assert.equal((await api(server, `/api/items/${blank.id}/publish`, { method: "POST" })).status, 401);
 });
+
+test("answers to the AI's questions are saved and the listing is rewritten; the quick-sale price becomes the private floor", async () => {
+  const created = await createFromPhoto();
+  const first = await waitFor(async () => { const i = await getItem(created.id); return i.title && i; });
+  assert.equal(first.min_price, 290);
+  await api(server, `/api/items/${created.id}`, { method: "PATCH", cookie, body: { title: "Old title", min_price: 250 } });
+
+  const run = await api(server, `/api/items/${created.id}/ai`, { method: "POST", cookie, body: { answers: "Does it have lights? Yes, front and rear.", auto: "replace" } });
+  assert.equal(run.status, 202);
+  const item = await waitFor(async () => { const i = await getItem(created.id); return i.runs[0].id === run.body.id && i.runs[0].status === "done" && i; });
+  assert.equal(item.runs[0].auto, 2);
+  assert.equal(item.title, LISTING.title, "the rewritten listing replaces the old text");
+  assert.match(item.seller_notes, /front and rear/);
+  assert.equal(item.min_price, 250, "a floor the seller set is kept");
+  assert.equal((await api(server, `/api/public/items/${created.id}`)).body.min_price, undefined);
+});

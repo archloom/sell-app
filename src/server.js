@@ -291,7 +291,10 @@ app.post("/api/items/:id/ai", requireAdmin, (req, res) => {
   // One run per item at a time: repeated clicks must not multiply API spend.
   const active = db.prepare("SELECT id FROM agent_runs WHERE item_id=? AND status IN ('queued','researching','writing') LIMIT 1").get(item.id);
   if (active) return res.status(409).json({ error: "The AI is already working on this item", run_id: active.id });
-  const auto = req.body?.auto === true || req.body?.auto === "true";
+  const auto = req.body?.auto === "replace" ? "replace" : req.body?.auto === true || req.body?.auto === "true";
+  // Answers to the AI's questions are kept in the private notes, so later runs and chat replies know them too.
+  const answers = String(req.body?.answers ?? "").trim().slice(0, 2000);
+  if (answers) updateItem(item.id, { seller_notes: [item.seller_notes, answers].filter(Boolean).join("\n").slice(0, 5000) });
   const runId = startAgentRun(item.id, String(req.body?.extra_notes ?? "").slice(0, 2000), { auto });
   res.status(202).json(hydrateRun(db.prepare("SELECT * FROM agent_runs WHERE id=?").get(runId)));
 });
@@ -304,8 +307,14 @@ runHooks.done = (run, listing) => {
   const current = db.prepare("SELECT * FROM items WHERE id=?").get(run.item_id);
   if (!current) return;
   const suggested = listingToItemFields(listing);
-  const fields = Object.fromEntries(Object.entries(suggested).filter(([k]) =>
+  const replace = run.auto === 2;
+  const fields = replace ? suggested : Object.fromEntries(Object.entries(suggested).filter(([k]) =>
     k === "condition" ? !current.title : k === "currency" ? isEmpty(current.price) : isEmpty(current[k])));
+  // The quick-sale price becomes the private floor for chat negotiation, unless the seller set one.
+  const price = fields.price ?? current.price;
+  const quick = Number(listing.quick_sale_price);
+  const floorStale = current.min_price != null && price != null && current.min_price > price;
+  if ((isEmpty(current.min_price) || floorStale) && quick > 0 && price != null && quick <= price) fields.min_price = quick;
   updateItem(run.item_id, fields, "ai");
   db.prepare("UPDATE agent_runs SET applied=1 WHERE id=?").run(run.id);
   const item = getItem(run.item_id);

@@ -365,6 +365,20 @@ function renderAi(m, item, run) {
     } catch (err) { toast(err.message); e.target.disabled = false; }
   };
 
+  const answerRun = $("#answer-run", panel);
+  if (answerRun) answerRun.onclick = async () => {
+    const qs = run.result.questions_for_seller;
+    const answers = [...panel.querySelectorAll("[data-answer]")]
+      .filter((i) => i.value.trim()).map((i) => `${qs[i.dataset.answer]} ${i.value.trim()}`).join("\n");
+    if (!answers) return toast("Type at least one answer first.");
+    answerRun.disabled = true;
+    try {
+      const newRun = await api(`/api/items/${item.id}/ai`, { method: "POST", body: { answers, auto: "replace" } });
+      toast("Thanks. The AI is rewriting the listing with your answers.");
+      renderAi(m, item, newRun);
+    } catch (err) { toast(err.message); answerRun.disabled = false; }
+  };
+
   panel.querySelectorAll("[data-apply]").forEach((b) => (b.onclick = async () => {
     const fields = { all: [], text: ["title", "description", "category", "brand", "model", "condition", "keywords"], price: ["price", "price_low", "price_high", "currency"] }[b.dataset.apply];
     await api(`/api/runs/${run.id}/apply`, { method: "POST", body: { fields } });
@@ -409,7 +423,9 @@ function suggestionHtml(run, item) {
       <p class="desc small">${esc(r.description)}</p>
       <p class="small muted">${r.keywords.map((k) => `#${esc(k)}`).join(" ")}</p>
       <div class="extras small">
-        ${r.questions_for_seller?.length ? `<div><h4>Optional: tell the AI to sell faster</h4><ul>${r.questions_for_seller.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+        ${r.questions_for_seller?.length ? `<div class="answers"><h4>Optional: answer to sell faster</h4>
+          ${r.questions_for_seller.map((q, n) => `<label>${esc(q)}<input data-answer="${n}" placeholder="Short answer, or leave empty" /></label>`).join("")}
+          <button type="button" class="ai" id="answer-run">Update the listing with my answers</button></div>` : ""}
         ${r.photo_tips?.length ? `<div><h4>Photos worth adding</h4><ul>${r.photo_tips.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
         ${r.buyer_faq?.length ? `<div><h4>Questions buyers will ask</h4><dl>${r.buyer_faq.map((q) => `<dt>${esc(q.question)}</dt><dd>${esc(q.answer)}</dd>`).join("")}</dl></div>` : ""}
         ${r.shipping_note || r.social_caption ? `<div>${r.shipping_note ? `<h4>Shipping</h4><p>${esc(r.shipping_note)}</p>` : ""}

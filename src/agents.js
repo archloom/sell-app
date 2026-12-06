@@ -24,7 +24,7 @@ const CURRENCY = process.env.CURRENCY || "USD";
 const LANGUAGE = process.env.LISTING_LANGUAGE || "English";
 const MAX_PHOTOS_TO_AI = 6;
 
-// auto=1: "autopilot" run. When it finishes, the listing is copied onto the item and the
+// auto=1: "autopilot" run (auto=2 also replaces what an earlier run wrote: the seller answered the AI's questions). When it finishes, the listing is copied onto the item and the
 // marketplace versions are written, with no further clicks (see runHooks.done in server.js).
 addColumn("agent_runs", "auto", "INTEGER NOT NULL DEFAULT 0");
 
@@ -240,6 +240,7 @@ Rules:
 - Be honest and specific: mention defects the research or photos show. Never claim things that are not supported (e.g. "original box" unless seen or stated).
 - The listing must be ready to publish exactly as written: no placeholders, no brackets, no "[add ...]", no questions to the seller inside the title or description. The seller may have given nothing but photos; write the best honest listing from what the photos and the research show.
 - Description structure: a one-line hook, key specs as short lines, condition (say it is as seen in the photos when the seller gave no notes), what is included (only what is visible or stated), then a closing line about pickup${process.env.LOCATION_CITY ? ` in ${process.env.LOCATION_CITY}` : ""} and shipping on request.
+- An accessory that is not in the photos is unknown, not missing: the seller may simply not have photographed it. List what is included from what is visible or stated, and do not write that something is "not included" unless the seller said so. Ask about it in questions_for_seller instead, and price for what is visible.
 - When the exact model or variant is uncertain, describe what is certain (brand, type, color, visible features) and do not guess a specific model in the title.
 - No emojis spam, no ALL CAPS, no invented warranty.
 - Prices are in ${CURRENCY}, plain numbers (no symbols). Base them ONLY on the comparables in the research notes; if evidence is weak, set confidence to "low" and say why in pricing_rationale.
@@ -306,7 +307,7 @@ export const runHooks = { done: null };
 export function startAgentRun(itemId, extraNotes = "", { auto = false } = {}) {
   const { lastInsertRowid } = db
     .prepare("INSERT INTO agent_runs (item_id, extra_notes, auto) VALUES (?, ?, ?)")
-    .run(itemId, extraNotes, auto ? 1 : 0);
+    .run(itemId, extraNotes, auto === "replace" ? 2 : auto ? 1 : 0);
   const runId = Number(lastInsertRowid);
   // Fire and forget; the UI polls GET /api/runs/:id for progress.
   processRun(runId).catch((err) => console.error(`[agent run ${runId}]`, err));
