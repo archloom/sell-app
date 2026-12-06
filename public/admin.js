@@ -374,6 +374,9 @@ function renderAi(m, item, run) {
     answerRun.disabled = true;
     try {
       const newRun = await api(`/api/items/${item.id}/ai`, { method: "POST", body: { answers, auto: "replace" } });
+      // Keep the open form in step, so saving it meanwhile does not drop the answers.
+      const notes = $("[name=seller_notes]", m.el);
+      if (notes) notes.value = [notes.value.trim(), answers].filter(Boolean).join("\n");
       toast("Thanks. The AI is rewriting the listing with your answers.");
       renderAi(m, item, newRun);
     } catch (err) { toast(err.message); answerRun.disabled = false; }
