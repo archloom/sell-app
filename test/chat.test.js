@@ -561,10 +561,11 @@ describe("AI draft", () => {
   test("refusal, invalid JSON, 401 and 500 give clean errors and the server keeps working", async () => {
     const cases = [
       ["refusal", () => fakeMessage({ stop_reason: "refusal", content: [], stop_details: { type: "refusal", explanation: "nope" } }), 422, /declined.*nope/],
+      ["refusal with partial JSON", () => fakeMessage({ stop_reason: "refusal", content: [{ type: "text", text: "{\"reply\": \"Sure, I can ac" }], stop_details: { type: "refusal", explanation: "policy" } }), 422, /declined.*policy/],
       ["refusal with text", () => fakeMessage({ stop_reason: "refusal", content: [{ type: "text", text: "I can't help with that" }] }), 422, /declined/],
       ["invalid json", () => fakeMessage({ content: [{ type: "text", text: "this is not json" }] })],
       ["wrong shape", () => fakeMessage({ content: [{ type: "text", text: JSON.stringify({ reply: 1 }) }] })],
-      ["truncated", () => fakeMessage({ stop_reason: "max_tokens", content: [{ type: "text", text: "{\"reply\": \"Hel" }] })],
+      ["max_tokens", () => fakeMessage({ stop_reason: "max_tokens", content: [{ type: "text", text: "{\"reply\": \"Hel" }] }), 502, /no valid draft \(stop_reason: max_tokens\)/],
       ["401", () => ({ status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } })],
       ["500", () => ({ status: 500, body: { type: "error", error: { type: "api_error", message: "boom" } } })],
     ];

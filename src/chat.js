@@ -375,7 +375,7 @@ export async function draftReply(item, conv) {
   }
   let parsed = null;
   try {
-    parsed = format.parse(response.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
+    parsed = format.parse(response.content.find((b) => b.type === "text")?.text ?? "");
   } catch { /* handled below */ }
   if (!parsed) {
     throw new HttpError(502, `The AI returned no valid draft (stop_reason: ${response.stop_reason}). Try again.`);
