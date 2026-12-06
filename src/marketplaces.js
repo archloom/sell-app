@@ -210,6 +210,11 @@ function truncateDescription(text, limit) {
   let cut = s.slice(0, limit);
   const br = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". "));
   if (br >= limit * 0.6) cut = cut.slice(0, br + 1);
+  else {
+    // No sentence or line break near the end: do not cut in the middle of a word.
+    const space = cut.search(/\s\S*$/);
+    if (/\S/.test(s[limit] ?? " ") && space >= limit * 0.6) cut = cut.slice(0, space);
+  }
   if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
   return cut.trim();
 }
@@ -279,10 +284,13 @@ export async function writeVersions(item, ids) {
   if (!markets.length) throw new Error("No valid marketplaces selected");
   const research = latestResearch(item.id);
 
-  const response = await claudeClient().messages.parse({
+  // messages.create + parse after the stop_reason check: a refusal (or a max_tokens cut) can come
+  // with partial text that does not match the schema, and messages.parse would throw on it first.
+  const format = zodOutputFormat(versionsSchema(markets.map((m) => m.id)));
+  const response = await claudeClient().messages.create({
     model: MODEL,
     max_tokens: 16000,
-    output_config: { effort: "medium", format: zodOutputFormat(versionsSchema(markets.map((m) => m.id))) },
+    output_config: { effort: "medium", format },
     system: SYSTEM,
     messages: [
       {
@@ -301,14 +309,20 @@ ${markets.map(marketplaceBrief).join("\n\n")}`,
   if (response.stop_reason === "refusal") {
     throw new Error(`Marketplace agent declined: ${response.stop_details?.explanation ?? "no reason given"}`);
   }
-  if (!response.parsed_output) {
+  const text = response.content.find((b) => b.type === "text")?.text;
+  if (!text) {
     throw new Error(`Marketplace agent returned no valid output (stop_reason: ${response.stop_reason})`);
+  }
+  let parsed;
+  try { parsed = format.parse(text); }
+  catch (err) {
+    throw new Error(`Marketplace agent returned no valid output (stop_reason: ${response.stop_reason}): ${err.message}`);
   }
 
   // Never trust the model with limits: enforce them here.
   const out = [];
   for (const m of markets) {
-    const v = response.parsed_output.versions.find((x) => x.marketplace === m.id);
+    const v = parsed.versions.find((x) => x.marketplace === m.id);
     if (!v) continue;
     const hashtags = m.hashtags
       ? [...new Set(v.hashtags.map((h) => h.replace(/^#+/, "").replace(/\s+/g, "")).filter(Boolean))].slice(0, 10)
