@@ -1,4 +1,11 @@
 const STATUSES = ["draft", "listed", "reserved", "sold", "archived"];
+
+// Extension points for feature scripts (public/<feature>.js, loaded after this file):
+//   SellApp.editorPanels.push((modal, item) => { ... })  - add a panel to the item editor.
+//        Append your panel element to modal.el.querySelector("#feature-panels").
+//   SellApp.tabs.push({ id, label, render: async (rootEl) => { ... } }) - add a dashboard tab.
+//   SellApp.refresh() - reload stats and the item grid.
+window.SellApp = { editorPanels: [], tabs: [], refresh: () => refresh(), openEditor: (id) => openEditor(id) };
 const state = { filter: "all", q: "", config: null };
 let pollTimer = null;
 
@@ -9,6 +16,7 @@ async function boot() {
   $("#app").hidden = !me.admin;
   if (me.admin) {
     state.config = me.config;
+    setupTabs();
     refresh();
   }
 }
@@ -22,12 +30,20 @@ $("#login-form").onsubmit = async (e) => {
 };
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
 
-document.querySelectorAll("nav .tab").forEach((b) => (b.onclick = () => {
-  document.querySelectorAll("nav .tab").forEach((x) => x.classList.toggle("active", x === b));
-  $("#view-items").hidden = b.dataset.view !== "items";
-  $("#view-inquiries").hidden = b.dataset.view !== "inquiries";
-  if (b.dataset.view === "inquiries") loadInquiries();
-}));
+function setupTabs() {
+  for (const t of SellApp.tabs) {
+    if ($(`nav .tab[data-view="${t.id}"]`)) continue;
+    $("nav").insertAdjacentHTML("beforeend", `<button class="tab" data-view="${t.id}">${esc(t.label)}</button>`);
+    $("main").insertAdjacentHTML("beforeend", `<section id="view-${t.id}" hidden></section>`);
+  }
+  document.querySelectorAll("nav .tab").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll("nav .tab").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll("main > section").forEach((s) => (s.hidden = s.id !== `view-${b.dataset.view}`));
+    if (b.dataset.view === "inquiries") loadInquiries();
+    const ext = SellApp.tabs.find((t) => t.id === b.dataset.view);
+    if (ext) ext.render($(`#view-${ext.id}`));
+  }));
+}
 
 async function refresh() {
   await Promise.all([loadStats(), loadItems()]);
@@ -171,7 +187,8 @@ async function openEditor(id) {
         </div>
       </form>
     </div>
-    <div class="panel ai" id="ai-panel"></div>`);
+    <div class="panel ai" id="ai-panel"></div>
+    <div id="feature-panels"></div>`);
 
   m.root.addEventListener("closed", () => { clearInterval(pollTimer); refresh(); });
   wireGallery(m.el);
@@ -228,6 +245,9 @@ async function openEditor(id) {
   }));
 
   renderAi(m, item, run);
+  for (const panel of SellApp.editorPanels) {
+    try { panel(m, item); } catch (err) { console.error(err); }
+  }
 }
 
 // ------------------------------------------------------------ AI panel
@@ -353,4 +373,4 @@ async function loadInquiries() {
   root.querySelectorAll("[data-open]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); openEditor(a.dataset.open); }));
 }
 
-boot();
+window.addEventListener("load", boot); // after feature scripts have registered
