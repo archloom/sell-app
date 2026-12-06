@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Seller Dashboard</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div id="login" class="login card" hidden style="padding:24px">
+    <h2 style="margin-top:0">Seller login</h2>
+    <form id="login-form">
+      <label>Password</label>
+      <input type="password" name="password" autofocus required />
+      <p class="error small" id="login-error"></p>
+      <button class="primary" type="submit">Log in</button>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header class="top">
+      <h1>Seller Dashboard</h1>
+      <nav>
+        <button class="tab active" data-view="items">Items</button>
+        <button class="tab" data-view="inquiries">Inquiries <span id="unread-badge"></span></button>
+      </nav>
+      <div class="spacer"></div>
+      <a class="btn" href="/" target="_blank">View store ↗</a>
+      <button class="primary" id="new-item">+ New item</button>
+      <button class="ghost" id="logout">Log out</button>
+    </header>
+    <main>
+      <section id="view-items">
+        <div class="stats" id="stats"></div>
+        <div class="toolbar">
+          <div id="status-filter"></div>
+          <div class="spacer" style="flex:1"></div>
+          <input id="q" placeholder="Search…" />
+        </div>
+        <div class="grid" id="items"></div>
+        <div class="empty" id="items-empty" hidden>
+          No items yet. Click <b>+ New item</b>, add a few photos, and let the AI write the listing.
+        </div>
+      </section>
+      <section id="view-inquiries" hidden>
+        <div class="card" style="padding:8px 20px" id="inquiries"></div>
+      </section>
+    </main>
+  </div>
+  <div id="modal-root"></div>
+  <script src="/common.js"></script>
+  <script src="/admin.js"></script>
+</body>
+</html>

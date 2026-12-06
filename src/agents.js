@@ -1,0 +1,330 @@
+// AI agents that turn photos + a few notes into a ready-to-publish listing.
+//
+// Pipeline (run in the background, progress saved to the agent_runs table):
+//   1. Research agent  - looks at the photos, identifies the exact item, and uses
+//                        Claude's server-side web search to find comparable listings
+//                        and sold prices.
+//   2. Listing agent   - turns the research into a structured listing (title,
+//                        description, condition, keywords, price range) using
+//                        structured outputs, so the app always gets valid JSON.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { z } from "zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import fs from "node:fs";
+import path from "node:path";
+import { db, UPLOAD_DIR, photosFor, safeJson, CONDITIONS } from "./db.js";
+
+const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+const CURRENCY = process.env.CURRENCY || "USD";
+const LANGUAGE = process.env.LISTING_LANGUAGE || "English";
+const MAX_PHOTOS_TO_AI = 6;
+
+let _client;
+function client() {
+  // Created lazily so the web app still starts when no credentials are set yet.
+  // Resolves ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
+  if (!_client) _client = new Anthropic();
+  return _client;
+}
+
+function locationText() {
+  const parts = [process.env.LOCATION_CITY, process.env.LOCATION_REGION, process.env.LOCATION_COUNTRY].filter(Boolean);
+  return parts.length ? parts.join(", ") : "not specified";
+}
+
+function userLocation() {
+  if (!process.env.LOCATION_COUNTRY) return undefined;
+  return {
+    type: "approximate",
+    country: process.env.LOCATION_COUNTRY, // 2-letter code, e.g. "US", "CO", "MX"
+    ...(process.env.LOCATION_CITY && { city: process.env.LOCATION_CITY }),
+    ...(process.env.LOCATION_REGION && { region: process.env.LOCATION_REGION }),
+  };
+}
+
+function imageBlocks(itemId) {
+  return photosFor(itemId)
+    .slice(0, MAX_PHOTOS_TO_AI)
+    .map((p) => ({
+      type: "image",
+      source: {
+        type: "base64",
+        media_type: "image/jpeg", // uploads are normalized to JPEG on upload
+        data: fs.readFileSync(path.join(UPLOAD_DIR, p.filename)).toString("base64"),
+      },
+    }));
+}
+
+function itemContext(item, extraNotes) {
+  return [
+    item.title && `Current title: ${item.title}`,
+    item.brand && `Brand: ${item.brand}`,
+    item.model && `Model: ${item.model}`,
+    item.category && `Category: ${item.category}`,
+    item.condition && `Condition (seller's pick): ${item.condition}`,
+    item.seller_notes && `Seller notes: ${item.seller_notes}`,
+    extraNotes && `Extra instructions for this run: ${extraNotes}`,
+  ].filter(Boolean).join("\n") || "(The seller gave no notes - rely on the photos.)";
+}
+
+// ---------------------------------------------------------------- 1. Research
+
+const RESEARCH_SYSTEM = `You are a resale research specialist helping a private person sell their own used items.
+
+Your job:
+1. Identify the item as precisely as you can from the photos and notes: brand, model/reference number, variant, size, color, year or generation, and any visible accessories.
+2. Judge the visible condition honestly (wear, scratches, missing parts). Note anything a buyer would ask about.
+3. Use web search to find comparable listings for the SAME or very similar item: prefer recently SOLD prices over asking prices, and second-hand marketplaces over new retail. Also find the current new retail price if it still exists.
+4. Prefer results relevant to the seller's location and currency.
+
+Write concise research notes in markdown with these sections:
+## Identification  (include your confidence and what you could not determine)
+## Condition notes
+## Comparables  (bullet list: title - price - currency - used/new - sold/asking - source URL)
+## Price analysis  (what drives value up or down; a realistic used price range)
+
+Never invent prices or URLs: only report what you found. If you could not find good comparables, say so.`;
+
+async function runResearch(item, extraNotes) {
+  const images = imageBlocks(item.id);
+  const messages = [
+    {
+      role: "user",
+      content: [
+        ...images,
+        {
+          type: "text",
+          text: `${images.length ? `${images.length} photo(s) of the item are attached.` : "No photos were provided."}
+
+${itemContext(item, extraNotes)}
+
+Seller location: ${locationText()}
+Currency for prices: ${CURRENCY}
+
+Research this item and write your notes.`,
+        },
+      ],
+    },
+  ];
+
+  const usage = { input_tokens: 0, output_tokens: 0, web_searches: 0 };
+  let response;
+
+  // Server-side web search runs inside the API call. A long search turn can stop with
+  // `pause_turn`; send the partial assistant turn back so the server continues it.
+  for (let i = 0; i < 6; i++) {
+    response = await client().beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      // If the model declines a request, the API retries it on a fallback model
+      // in the same call instead of returning a refusal.
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium" },
+      system: RESEARCH_SYSTEM,
+      tools: [
+        {
+          type: "web_search_20260318",
+          name: "web_search",
+          max_uses: 8,
+          ...(userLocation() && { user_location: userLocation() }),
+        },
+      ],
+      messages,
+    });
+
+    usage.input_tokens += response.usage.input_tokens ?? 0;
+    usage.output_tokens += response.usage.output_tokens ?? 0;
+    usage.web_searches += response.usage.server_tool_use?.web_search_requests ?? 0;
+
+    if (response.stop_reason === "pause_turn") {
+      messages.push({ role: "assistant", content: response.content });
+      continue;
+    }
+    break;
+  }
+
+  if (response.stop_reason === "refusal") {
+    throw new Error(`Research agent declined: ${response.stop_details?.explanation ?? "no reason given"}`);
+  }
+
+  // Collect the research text and every web page the agent looked at.
+  const allContent = messages
+    .filter((m) => m.role === "assistant")
+    .flatMap((m) => m.content)
+    .concat(response.content);
+
+  const notes = response.content
+    .filter((b) => b.type === "text")
+    .map((b) => b.text)
+    .join("")
+    .trim();
+
+  const sources = [];
+  const seen = new Set();
+  for (const block of allContent) {
+    if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+      for (const r of block.content) {
+        if (r.type === "web_search_result" && !seen.has(r.url)) {
+          seen.add(r.url);
+          sources.push({ title: r.title, url: r.url });
+        }
+      }
+    }
+  }
+
+  if (!notes) throw new Error(`Research agent returned no notes (stop_reason: ${response.stop_reason})`);
+  return { notes, sources, usage };
+}
+
+// ---------------------------------------------------------------- 2. Listing
+
+const ListingSchema = z.object({
+  title: z.string().describe("Marketplace title, max ~80 characters, most searchable words first"),
+  description: z.string().describe("Full listing description, plain text with line breaks"),
+  category: z.string(),
+  brand: z.string().describe("Empty string if unknown"),
+  model: z.string().describe("Empty string if unknown"),
+  condition: z.enum(CONDITIONS),
+  currency: z.string(),
+  price_suggested: z.number().describe("Recommended asking price"),
+  price_low: z.number().describe("Low end of a realistic used price range"),
+  price_high: z.number().describe("High end of a realistic used price range"),
+  quick_sale_price: z.number().describe("Price likely to sell within a few days"),
+  pricing_rationale: z.string(),
+  confidence: z.enum(["low", "medium", "high"]),
+  keywords: z.array(z.string()).describe("5-12 search keywords / tags"),
+  comparables: z.array(
+    z.object({
+      title: z.string(),
+      price: z.number(),
+      sold: z.boolean().describe("true if a sold price, false if an asking price"),
+      source: z.string().describe("Site name"),
+      url: z.string(),
+    })
+  ),
+  questions_for_seller: z.array(z.string()).describe("Details the seller should confirm to sell faster or price better"),
+});
+
+const LISTING_SYSTEM = `You write listings for a private person selling their own used items on online marketplaces.
+
+Rules:
+- Write the title and description in ${LANGUAGE}.
+- Be honest and specific: mention defects the research or photos show. Never claim things that are not supported (e.g. "original box" unless seen or stated).
+- Description structure: a one-line hook, key specs as short lines, condition, what is included, pickup/shipping note placeholder ("Pickup or shipping available - message me").
+- No emojis spam, no ALL CAPS, no invented warranty.
+- Prices are in ${CURRENCY}, plain numbers (no symbols). Base them ONLY on the comparables in the research notes; if evidence is weak, set confidence to "low" and say why in pricing_rationale.
+- Copy comparables only from the research notes; never invent URLs.`;
+
+async function runListing(item, extraNotes, research) {
+  const images = imageBlocks(item.id);
+  const response = await client().messages.parse({
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: "medium", format: zodOutputFormat(ListingSchema) },
+    system: LISTING_SYSTEM,
+    messages: [
+      {
+        role: "user",
+        content: [
+          ...images,
+          {
+            type: "text",
+            text: `${itemContext(item, extraNotes)}
+
+Seller location: ${locationText()}
+
+<research_notes>
+${research.notes}
+</research_notes>
+
+Create the listing.`,
+          },
+        ],
+      },
+    ],
+  });
+
+  if (response.stop_reason === "refusal") {
+    throw new Error(`Listing agent declined: ${response.stop_details?.explanation ?? "no reason given"}`);
+  }
+  if (!response.parsed_output) {
+    throw new Error(`Listing agent returned no valid listing (stop_reason: ${response.stop_reason})`);
+  }
+  return {
+    listing: response.parsed_output,
+    usage: { input_tokens: response.usage.input_tokens, output_tokens: response.usage.output_tokens },
+  };
+}
+
+// ---------------------------------------------------------------- Orchestration
+
+const setRun = (id, fields) => {
+  const keys = Object.keys(fields);
+  db.prepare(`UPDATE agent_runs SET ${keys.map((k) => `${k}=@${k}`).join(", ")} WHERE id=@id`).run({ ...fields, id });
+};
+
+export function startAgentRun(itemId, extraNotes = "") {
+  const { lastInsertRowid } = db
+    .prepare("INSERT INTO agent_runs (item_id, extra_notes) VALUES (?, ?)")
+    .run(itemId, extraNotes);
+  const runId = Number(lastInsertRowid);
+  // Fire and forget; the UI polls GET /api/runs/:id for progress.
+  processRun(runId).catch((err) => console.error(`[agent run ${runId}]`, err));
+  return runId;
+}
+
+async function processRun(runId) {
+  const run = db.prepare("SELECT * FROM agent_runs WHERE id=?").get(runId);
+  const item = db.prepare("SELECT * FROM items WHERE id=?").get(run.item_id);
+  try {
+    setRun(runId, { status: "researching" });
+    const research = await runResearch(item, run.extra_notes);
+    setRun(runId, {
+      status: "writing",
+      research: research.notes,
+      sources: JSON.stringify(research.sources),
+    });
+
+    const { listing, usage } = await runListing(item, run.extra_notes, research);
+    setRun(runId, {
+      status: "done",
+      result: JSON.stringify(listing),
+      usage: JSON.stringify({ model: MODEL, research: research.usage, listing: usage }),
+      finished_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    let message = err?.message || String(err);
+    if (err instanceof Anthropic.AuthenticationError) {
+      message = "Claude API credentials are missing or invalid. Set ANTHROPIC_API_KEY in your .env file.";
+    } else if (err instanceof Anthropic.RateLimitError) {
+      message = "Rate limited by the Claude API - try again in a minute.";
+    } else if (err instanceof Anthropic.APIError) {
+      message = `Claude API error ${err.status ?? ""}: ${err.message}`;
+    } else if (/credentials|apiKey|authToken/i.test(message)) {
+      message = "Claude API credentials are missing. Set ANTHROPIC_API_KEY in your .env file.";
+    }
+    setRun(runId, { status: "failed", error: message, finished_at: new Date().toISOString() });
+  }
+}
+
+// Map an agent suggestion onto item columns.
+export function listingToItemFields(listing) {
+  return {
+    title: listing.title,
+    description: listing.description,
+    category: listing.category,
+    brand: listing.brand,
+    model: listing.model,
+    condition: listing.condition,
+    currency: listing.currency || CURRENCY,
+    price: listing.price_suggested,
+    price_low: listing.price_low,
+    price_high: listing.price_high,
+    keywords: JSON.stringify(listing.keywords ?? []),
+  };
+}
+
+export const agentConfig = { model: MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };
+export { safeJson };
