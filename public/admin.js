@@ -93,7 +93,7 @@ async function loadItems() {
     <div class="card item" data-id="${i.id}" tabindex="0" role="button">
       <div class="thumb" style="${i.photos[0] ? `background-image:url('${i.photos[0].url}')` : ""}">
         ${i.photos[0] ? "" : "No photo"}
-        <span class="badge ${i.status}">${i.status}</span>
+        <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
       </div>
       <div class="body">
         <p class="title">${esc(i.title || i.seller_notes || "Untitled item")}</p>
@@ -355,11 +355,11 @@ function suggestionHtml(run, item) {
       ${r.questions_for_seller?.length ? `<p class="small"><b>Confirm these to sell faster:</b></p><ul class="small">${r.questions_for_seller.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}
       ${r.comparables?.length ? `<details open><summary>Comparable listings (${r.comparables.length})</summary>
         <table><tr><th>Listing</th><th>Price</th><th>Type</th><th>Source</th></tr>
-        ${r.comparables.map((x) => `<tr><td>${/^https?:\/\//.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)}</td>
+        ${r.comparables.map((x) => `<tr><td>${extLink(x.url, x.title)}</td>
           <td>${money(x.price, c)}</td><td>${x.sold ? "Sold" : "Asking"}</td><td>${esc(x.source)}</td></tr>`).join("")}
         </table></details>` : ""}
       ${run.sources?.length ? `<details><summary>Pages the research agent searched (${run.sources.length})</summary><ul class="small">
-        ${run.sources.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a></li>`).join("")}</ul></details>` : ""}
+        ${run.sources.map((s) => `<li>${extLink(s.url, s.title || s.url)}</li>`).join("")}</ul></details>` : ""}
       ${run.research ? `<details><summary>Full research notes</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
       ${run.usage ? `<details><summary>Usage</summary><pre class="notes">${esc(JSON.stringify(run.usage, null, 2))}</pre></details>` : ""}
     </div>`;
@@ -368,7 +368,7 @@ function suggestionHtml(run, item) {
 // ------------------------------------------------------------ inquiries
 function inquiryHtml(q) {
   return `<div class="inq ${q.is_read ? "" : "unread"}" data-id="${q.id}">
-    <div class="meta">${esc(q.name)} · <a href="${/@/.test(q.contact) ? "mailto:" : "tel:"}${esc(q.contact)}">${esc(q.contact)}</a> · ${esc(q.created_at)} UTC
+    <div class="meta">${esc(q.name)} · <a href="${esc(/@/.test(q.contact) ? `mailto:${q.contact}` : `tel:${String(q.contact).replace(/[^\d+]/g, "")}`)}">${esc(q.contact)}</a> · ${esc(q.created_at)} UTC
       ${q.offer != null ? ` · <b>Offer: ${money(q.offer, q.currency || "USD")}</b>` : ""}
       ${q.item_title !== undefined ? ` · <a href="#" data-open="${q.item_id}">${esc(q.item_title || "item")}</a>` : ""}</div>
     <div class="desc">${esc(q.message)}</div>

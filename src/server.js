@@ -9,13 +9,13 @@ import {
   db, UPLOAD_DIR, ITEM_FIELDS, STATUSES, CONDITIONS,
   hydrateItem, hydrateRun, photosFor,
 } from "./db.js";
-import { startAgentRun, listingToItemFields, agentConfig } from "./agents.js";
+import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE } from "./agents.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
 import { trackItemUpdate } from "./pricing.js";
 import { register as registerPricing } from "./routes/pricing.js";
-import { applySecurity } from "./security.js";
+import { applySecurity, checkDeployConfig } from "./security.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -24,7 +24,7 @@ app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.get("/api/health", (req, res) => {
   try { db.prepare("SELECT 1").get(); res.json({ ok: true }); }
-  catch (e) { res.status(503).json({ ok: false, error: e.message }); }
+  catch { res.status(503).json({ ok: false, error: "Database unavailable" }); }
 });
 // Exit promptly on stop signals (node as PID 1 in a container ignores them by default).
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => process.exit(0));
@@ -36,25 +36,34 @@ if (!ADMIN_PASSWORD) {
   ADMIN_PASSWORD = crypto.randomBytes(6).toString("hex");
   console.warn(`\n  ADMIN_PASSWORD not set - using temporary password: ${ADMIN_PASSWORD}\n`);
 }
+checkDeployConfig(process.env, ADMIN_PASSWORD); // refuses known-default passwords in production, warns on weak setups
 const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex");
-const sessionToken = () => crypto.createHmac("sha256", SECRET).update(`admin:${ADMIN_PASSWORD}`).digest("hex");
+
+// Session cookie = "<issued-at seconds>.<HMAC(secret, issued-at + password)>". Stateless, but:
+// it expires after SESSION_MAX_AGE (even if the browser keeps the cookie), and changing
+// ADMIN_PASSWORD or SESSION_SECRET invalidates every session.
+const SESSION_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+const sign = (issued) => crypto.createHmac("sha256", SECRET).update(`admin:${issued}:${ADMIN_PASSWORD}`).digest("hex");
+const newSessionToken = () => { const issued = Math.floor(Date.now() / 1000); return `${issued}.${sign(issued)}`; };
 const isAdmin = (req) => {
-  const t = req.cookies?.session;
-  const expected = sessionToken();
-  return typeof t === "string" && t.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(t), Buffer.from(expected));
+  const m = /^(\d{1,12})\.([0-9a-f]{64})$/.exec(String(req.cookies?.session ?? ""));
+  if (!m) return false;
+  const ageMs = Date.now() - Number(m[1]) * 1000;
+  if (ageMs > SESSION_MAX_AGE_MS || ageMs < -60_000) return false;
+  return crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(sign(m[1])));
 };
+// Compare fixed-length digests so neither the content nor the length of the password leaks via timing.
+const digest = (s) => crypto.createHash("sha256").update(String(s)).digest();
 const requireAdmin = (req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: "Login required" }));
 
 app.post("/api/login", (req, res) => {
-  const given = Buffer.from(String(req.body?.password ?? ""));
-  const real = Buffer.from(ADMIN_PASSWORD);
-  if (given.length !== real.length || !crypto.timingSafeEqual(given, real)) {
+  const given = req.body?.password;
+  if (typeof given !== "string" || !crypto.timingSafeEqual(digest(given), digest(ADMIN_PASSWORD))) {
     return res.status(401).json({ error: "Wrong password" });
   }
-  res.cookie("session", sessionToken(), {
+  res.cookie("session", newSessionToken(), {
     httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production",
-    maxAge: 30 * 24 * 3600 * 1000,
+    maxAge: SESSION_MAX_AGE_MS,
   });
   res.json({ ok: true });
 });
@@ -68,15 +77,38 @@ const upload = multer({
   fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype)),
 });
 
-// Resize to max 1600px and store as JPEG: small files, fast pages, and within API image limits.
-async function savePhotos(itemId, files) {
+// Decode-time limits against decompression bombs / huge-dimension images (sharp's default is
+// ~268 megapixels). 100 MP covers every phone camera's default output.
+const MAX_INPUT_PIXELS = 100_000_000;
+const IMAGE_FORMATS = new Set(["jpeg", "png", "webp", "gif", "avif", "heif", "tiff"]); // no SVG/PDF/raw
+const badImage = () => Object.assign(new Error("One of the files is not a supported image (JPEG, PNG, WebP, GIF, AVIF, HEIF, TIFF)"), { status: 400 });
+
+// Resize to max 1600px and re-encode as JPEG: small files, fast pages, within API image limits,
+// and nothing but pixels survives (no metadata, no polyglot payloads). Throws a 400 for bad files.
+async function processPhotos(files) {
+  const out = [];
+  for (const f of files) {
+    try {
+      const img = sharp(f.buffer, { limitInputPixels: MAX_INPUT_PIXELS });
+      const meta = await img.metadata();
+      if (!IMAGE_FORMATS.has(meta.format)) throw badImage();
+      out.push(await img.rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 82 }).toBuffer());
+    } catch (e) {
+      if (/pixel limit/i.test(e.message)) throw Object.assign(new Error("Image is too large (max 100 megapixels)"), { status: 400 });
+      throw e.status ? e : badImage();
+    }
+  }
+  return out;
+}
+
+function savePhotos(itemId, jpegs) {
   const start = db.prepare("SELECT COALESCE(MAX(position), -1) + 1 AS n FROM photos WHERE item_id=?").get(itemId).n;
   const insert = db.prepare("INSERT INTO photos (item_id, filename, position) VALUES (?, ?, ?)");
   let i = 0;
-  for (const f of files) {
-    const filename = `${itemId}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.jpg`;
-    await sharp(f.buffer).rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 82 }).toFile(path.join(UPLOAD_DIR, filename));
+  for (const buf of jpegs) {
+    const filename = `${itemId}-${Date.now()}-${crypto.randomBytes(8).toString("hex")}.jpg`;
+    fs.writeFileSync(path.join(UPLOAD_DIR, filename), buf);
     insert.run(itemId, filename, start + i++);
   }
 }
@@ -89,9 +121,11 @@ function cleanItemInput(body, current = null) {
     let v = body[k];
     if (["price", "price_low", "price_high", "sold_price", "min_price"].includes(k)) {
       v = v === "" || v == null ? null : Number(v);
-      if (v != null && !Number.isFinite(v)) throw new Error(`${k} must be a number`);
-      if (v != null && v < 0) throw new Error(`${k} cannot be negative`);
+      if (v != null && !(Number.isFinite(v) && v >= 0 && v <= MAX_PRICE)) throw new Error(`${k} must be a number between 0 and ${MAX_PRICE}`);
       if (k === "min_price" && v === 0) v = null; // 0 means "no minimum"
+    } else if (k === "currency") {
+      v = String(v ?? "").trim().toUpperCase() || agentConfig.currency;
+      if (!/^[A-Z]{3}$/.test(v)) throw new Error("currency must be a 3-letter code like USD");
     } else if (k === "keywords") {
       v = JSON.stringify(Array.isArray(v) ? v : String(v || "").split(",").map((s) => s.trim()).filter(Boolean));
     } else if (k === "status" && !STATUSES.includes(v)) {
@@ -169,12 +203,13 @@ app.post("/api/items", requireAdmin, upload.array("photos", 12), wrap(async (req
   let fields;
   try { fields = cleanItemInput({ currency: agentConfig.currency, ...req.body }); }
   catch (e) { return res.status(400).json({ error: e.message }); }
+  const jpegs = await processPhotos(req.files ?? []); // validate images before creating the item
   const keys = Object.keys(fields);
   const { lastInsertRowid } = keys.length
     ? db.prepare(`INSERT INTO items (${keys.join(",")}) VALUES (${keys.map((k) => "@" + k).join(",")})`).run(fields)
     : db.prepare("INSERT INTO items DEFAULT VALUES").run();
   const id = Number(lastInsertRowid);
-  await savePhotos(id, req.files ?? []);
+  savePhotos(id, jpegs);
   let runId = null;
   if (req.body.run_ai === "true" || req.body.run_ai === true) runId = startAgentRun(id);
   res.status(201).json({ ...getItem(id), run_id: runId });
@@ -204,7 +239,7 @@ app.delete("/api/items/:id", requireAdmin, (req, res) => {
 
 app.post("/api/items/:id/photos", requireAdmin, upload.array("photos", 12), wrap(async (req, res) => {
   if (!getItem(req.params.id)) return res.status(404).json({ error: "Not found" });
-  await savePhotos(Number(req.params.id), req.files ?? []);
+  savePhotos(Number(req.params.id), await processPhotos(req.files ?? []));
   res.json(getItem(req.params.id));
 }));
 
@@ -234,6 +269,9 @@ app.post("/api/items/:id/ai", requireAdmin, (req, res) => {
   if (!item.photos.length && !item.seller_notes && !item.title) {
     return res.status(400).json({ error: "Add at least one photo or some notes first" });
   }
+  // One run per item at a time: repeated clicks must not multiply API spend.
+  const active = db.prepare("SELECT id FROM agent_runs WHERE item_id=? AND status IN ('queued','researching','writing') LIMIT 1").get(item.id);
+  if (active) return res.status(409).json({ error: "The AI is already working on this item", run_id: active.id });
   const runId = startAgentRun(item.id, String(req.body?.extra_notes ?? "").slice(0, 2000));
   res.status(202).json(hydrateRun(db.prepare("SELECT * FROM agent_runs WHERE id=?").get(runId)));
 });
@@ -281,9 +319,15 @@ app.use(express.static(path.resolve("public")));
 app.get("/admin", (req, res) => res.sendFile(path.resolve("public/admin.html")));
 
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({ error: err.message || "Server error" });
+  let status = Number(err.status || err.statusCode) || 500;
+  if (err instanceof multer.MulterError) status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+  if (status >= 500) console.error(err);
+  // Never send internal error details (SQL, file paths, library messages) to clients in production.
+  const hide = status >= 500 && process.env.NODE_ENV === "production";
+  res.status(status).json({ error: hide ? "Server error" : err.message || "Server error" });
 });
+
+export { app }; // for the route-auth sweep in test/security.test.js
 
 app.listen(PORT, () => {
   console.log(`Storefront: http://localhost:${PORT}`);

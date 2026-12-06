@@ -4,3 +4,7 @@ data/
 backups/
 sell-app.zip
 ai-check-report.md
+.env.*
+!.env.example
+*.pem
+*.key

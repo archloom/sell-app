@@ -35,7 +35,7 @@ test("prices cannot be negative; a minimum price of 0 means no minimum", async (
   for (const field of ["price", "sold_price", "min_price"]) {
     const r = await patch(item.id, { [field]: -5 });
     assert.equal(r.status, 400, field);
-    assert.match(r.body.error, /cannot be negative/);
+    assert.match(r.body.error, /between 0 and/);
   }
   assert.equal((await patch(item.id, { min_price: 0 })).body.min_price, null);
   assert.equal((await patch(item.id, { min_price: 25 })).body.min_price, 25);

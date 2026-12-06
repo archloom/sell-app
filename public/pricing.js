@@ -393,11 +393,11 @@
           <p class="small"><b>Why:</b> ${esc(r.rationale)}</p>
           <p class="small"><b>Market:</b> ${esc(r.market_summary)}</p>
           ${showApply ? `<div class="pz-apply-row"><label style="margin:0">New price</label>
-            <input type="number" step="any" min="0" id="pz-new-price" value="${r.new_price}" />
+            <input type="number" step="any" min="0" id="pz-new-price" value="${esc(r.new_price)}" />
             <button class="primary" id="pz-apply">Apply new price</button>
             <span class="small muted">Current: ${money(item.price, cur)}</span></div>` : ""}
           ${check.sources?.length ? `<details><summary>Pages searched (${check.sources.length})</summary><ul class="small">
-            ${check.sources.map((s) => `<li>${/^https?:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title || s.url)}</a>` : esc(s.title || s.url)}</li>`).join("")}</ul></details>` : ""}
+            ${check.sources.map((s) => `<li>${extLink(s.url, s.title || s.url)}</li>`).join("")}</ul></details>` : ""}
           ${check.research ? `<details><summary>Research notes</summary><pre class="notes">${esc(check.research)}</pre></details>` : ""}
           ${check.usage ? `<details><summary>Usage</summary><pre class="notes">${esc(JSON.stringify(check.usage, null, 2))}</pre></details>` : ""}
         </div>`;
@@ -500,7 +500,7 @@
         const apply = canApply(ch, r)
           ? `<button class="primary" data-apply-check="${ch.id}" title="Set the price to ${esc(money(ch.result.new_price, r.currency))}">Apply ${money(ch.result.new_price, r.currency)}</button>` : "";
         return `<tr>
-          <td><a data-open="${r.id}">${esc(r.title || r.seller_notes || "Untitled item")}</a> <span class="badge ${r.status}">${r.status}</span></td>
+          <td><a data-open="${r.id}">${esc(r.title || r.seller_notes || "Untitled item")}</a> <span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
           <td class="n">${r.days_listed}</td>
           <td class="n">${r.inquiries}${r.offers ? ` <span class="small muted">(${plural(r.offers, "offer")})</span>` : ""}</td>
           <td class="n">${money(r.price, r.currency)}</td>

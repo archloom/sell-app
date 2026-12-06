@@ -1,5 +1,6 @@
 // Routes for price history, AI price re-checks and the Insights tab.
 import { db } from "../db.js";
+import { MAX_PRICE } from "../agents.js";
 import {
   priceHistory, itemPricingStats, hydrateCheck, staleItems, insights,
   startPriceCheck, runningCheck, startScheduler, PRICE_CHECK_DAYS, AUTO_PRICE_CHECK,
@@ -47,7 +48,7 @@ export function register(app, ctx) {
     const check = getCheck(req.params.id);
     if (!check?.result) return res.status(400).json({ error: "This check has no result to apply" });
     const price = req.body?.price != null && req.body.price !== "" ? Number(req.body.price) : check.result.new_price;
-    if (price == null || !Number.isFinite(price) || price < 0) {
+    if (price == null || !Number.isFinite(price) || price < 0 || price > MAX_PRICE) {
       return res.status(400).json({ error: "This recommendation has no new price to apply" });
     }
     if (!getItem(check.item_id)) return res.status(404).json({ error: "Item not found" });

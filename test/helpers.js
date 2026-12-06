@@ -215,3 +215,38 @@ export async function startFakeClaude(handler) {
     stop: () => new Promise((r) => { srv.closeAllConnections?.(); srv.close(() => r()); }),
   };
 }
+
+// ------------------------------------------------------------------ route enumeration
+
+/**
+ * List every route registered on the Express app: [{ method: "GET", path: "/api/items/:id" }].
+ * Imports src/server.js in a throwaway child process (fresh temp DATA_DIR, random port) and
+ * reads Express's router stack, so new routes show up automatically.
+ */
+export async function listRoutes({ env = {} } = {}) {
+  const dir = tempDir();
+  const port = await freePort();
+  const script = `
+    const { app } = await import(${JSON.stringify(new URL("../src/server.js", import.meta.url).href)});
+    const routes = app.router.stack.filter((l) => l.route).flatMap((l) =>
+      Object.keys(l.route.methods).filter((m) => m !== "_all").map((m) => ({ method: m.toUpperCase(), path: l.route.path })));
+    process.stdout.write("ROUTES:" + JSON.stringify(routes) + "\\n", () => process.exit(0));`;
+  const childEnv = { ...process.env, NODE_ENV: "test", PORT: String(port), DATA_DIR: dir,
+    ADMIN_PASSWORD: "test-password", SESSION_SECRET: "test-secret", ...env };
+  delete childEnv.ANTHROPIC_API_KEY;
+  try {
+    const out = await new Promise((resolve, reject) => {
+      const proc = spawn(process.execPath, ["--input-type=module", "-e", script], { cwd: ROOT, env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+      let logs = "";
+      proc.stdout.on("data", (d) => { logs += d; });
+      proc.stderr.on("data", (d) => { logs += d; });
+      const t = setTimeout(() => { proc.kill("SIGKILL"); reject(new Error(`listRoutes timed out\n${logs}`)); }, 15000);
+      proc.on("exit", () => { clearTimeout(t); resolve(logs); });
+    });
+    const line = out.split("\n").find((l) => l.startsWith("ROUTES:"));
+    if (!line) throw new Error(`listRoutes: no output\n${out}`);
+    return JSON.parse(line.slice("ROUTES:".length));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
