@@ -108,5 +108,11 @@
  "{n} days ago": "hace {n} días",
  "Write your name and email, then press Buy now.": "Escribe tu nombre y correo, y luego presiona Comprar ahora.",
  "People who opened it · taps on WhatsApp · taps on Buy": "Personas que lo abrieron · toques en WhatsApp · toques en Comprar",
- "Show the latest offers on each item (amount and date only)": "Mostrar las últimas ofertas en cada artículo (solo monto y fecha)"
+ "Show the latest offers on each item (amount and date only)": "Mostrar las últimas ofertas en cada artículo (solo monto y fecha)",
+ "Contact us on WhatsApp or pay now:": "Contáctanos por WhatsApp o realiza tu pago:",
+ "Contact on WhatsApp": "Contactar por WhatsApp",
+ "Pay {price}": "Pagar {price}",
+ "To pay: enter {price} in Mercado Pago, then send us your receipt on WhatsApp.": "Para pagar: escribe {price} en Mercado Pago y luego envíanos tu comprobante por WhatsApp.",
+ "Send receipt": "Enviar comprobante",
+ "Hi! I paid for: {title} ({price}). Here is my receipt.": "¡Hola! Ya pagué: {title} ({price}). Aquí está mi comprobante."
 }

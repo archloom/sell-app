@@ -57,6 +57,7 @@ async function openItem(id) {
   const mp = item.payment?.online || item.payment?.link;
   const waQuick = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I'm interested in: {title} ({price})", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
   const waBuy = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I want to buy at the listed price: {title} ({price})", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
+  const waPaid = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I paid for: {title} ({price}). Here is my receipt.", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
   const offersHtml = item.offers?.length ? `<div class="offers"><b>${t("Latest offers")}</b>
     <ul>${item.offers.map((o) => `<li><b>${money(o.amount, item.currency)}</b> <span class="muted">· ${esc(ago(o.created_at))}</span></li>`).join("")}</ul></div>` : "";
   interest(id, "view");
@@ -74,14 +75,15 @@ async function openItem(id) {
         <p class="desc">${esc(item.description)}</p>
         ${canAsk ? `
         <div class="panel">
-          ${wa ? `<p class="choice-title">${t("Buy it at the listed price, or make an offer:")}</p>
+          ${wa ? `<p class="choice-title">${t("Contact us on WhatsApp or pay now:")}</p>
             <div class="choices">
-              ${item.payment?.online ? `<button type="button" class="primary big" id="buy-full">🛒 ${t("Buy for {price}", { price: money(item.price, item.currency) })}</button>`
-                : `<a class="btn primary big" id="buy-full" target="_blank" rel="noopener" href="${esc(waBuy)}">🛒 ${t("Buy for {price}", { price: money(item.price, item.currency) })}</a>`}
-              <button type="button" class="big" id="offer-open">🏷️ ${t("Make an offer")}</button>
+              <a class="btn primary big" id="wa-quick" target="_blank" rel="noopener" href="${esc(waQuick)}">💬 ${t("Contact on WhatsApp")}</a>
+              ${item.payment?.online ? `<button type="button" class="pay big" id="buy-full">💳 ${t("Pay {price}", { price: money(item.price, item.currency) })}</button>`
+                : `<a class="btn pay big" id="buy-full" target="_blank" rel="noopener" href="${esc(item.payment?.pay_url || waBuy)}">💳 ${t("Pay {price}", { price: money(item.price, item.currency) })}</a>`}
             </div>
+            ${!item.payment?.online && item.payment?.pay_url ? `<p class="small muted pay-note">${t("To pay: enter {price} in Mercado Pago, then send us your receipt on WhatsApp.", { price: money(item.price, item.currency) })} <a id="wa-receipt" target="_blank" rel="noopener" href="${esc(waPaid)}">${t("Send receipt")}</a></p>` : ""}
+            <button type="button" class="big" id="offer-open">🏷️ ${t("Make an offer")}</button>
             ${offersHtml}
-            <a class="btn big" id="wa-quick" target="_blank" rel="noopener" href="${esc(waQuick)}">💬 ${t("Ask on WhatsApp")}</a>
             <details id="offer-box"><summary>${t("Make an offer")}</summary>` : `${offersHtml}<h3>${t("Interested? Make an offer or ask a question")}</h3>`}
           <form id="ask">
             <div class="row">

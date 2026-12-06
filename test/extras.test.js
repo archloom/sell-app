@@ -23,7 +23,7 @@ test("bank details are private until a price is agreed", async () => {
 
   const item = await listedItem();
   const pub = (await api(server, `/api/public/items/${item.id}`)).body;
-  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "", msi: true });
+  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "", msi: true, pay_url: "" });
   assert.ok(!JSON.stringify(pub).includes("012180001234567890"), "the store page never shows the account");
 
   const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "luis@example.com", message: "Hola", offer: 450 } });
@@ -110,4 +110,13 @@ test("the item page shows the latest offers: amount and date, never the buyer", 
   await api(server, "/api/settings", { method: "PUT", cookie, body: { show_offers: false } });
   assert.deepEqual((await api(server, `/api/public/items/${item.id}`)).body.offers, []);
   await api(server, "/api/settings", { method: "PUT", cookie, body: { show_offers: true } });
+});
+
+test("the pay link is public on the item page, the bank account is not", async () => {
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { payment_link: "https://link.mercadopago.com.mx/example", bank_clabe: "012180001234567890" } });
+  const item = await listedItem();
+  const pub = (await api(server, `/api/public/items/${item.id}`)).body;
+  assert.equal(pub.payment.pay_url, "https://link.mercadopago.com.mx/example");
+  assert.ok(!JSON.stringify(pub).includes("012180001234567890"));
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { payment_link: "" } });
 });

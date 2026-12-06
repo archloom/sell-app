@@ -50,7 +50,8 @@ export function saveSettings(body) {
 // What the store page may show: which methods exist, never the account details.
 export function publicPaymentMethods() {
   const s = getSettings();
-  return { transfer: !!s.bank_clabe, link: !!s.payment_link, cash: s.cash_ok === "1", whatsapp: s.whatsapp, msi: s.msi === "1" };
+  return { transfer: !!s.bank_clabe, link: !!s.payment_link, cash: s.cash_ok === "1", whatsapp: s.whatsapp, msi: s.msi === "1",
+    pay_url: s.payment_link || "" }; // the seller's public pay link; bank details stay private
 }
 
 // Shown to one buyer, in their chat, after a price is agreed.
