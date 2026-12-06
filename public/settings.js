@@ -46,7 +46,7 @@ $("#pay-settings").onclick = async () => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     body.cash_ok = e.target.cash_ok.checked;
-    try { await api("/api/settings", { method: "PUT", body }); toast(t("Saved")); m.close(); }
+    try { const saved = await api("/api/settings", { method: "PUT", body }); if (state.config) state.config.whatsapp = saved.whatsapp; toast(t("Saved")); m.close(); }
     catch (err) { toast(err.message); }
   };
 };

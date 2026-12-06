@@ -57,6 +57,9 @@
       $("#chat-banner").innerHTML = `<p><a class="btn primary" id="wa-link" target="_blank" rel="noopener" href="https://wa.me/${esc(info.whatsapp)}?text=${encodeURIComponent(text)}">${t("Talk to the seller on WhatsApp ↗")}</a></p>
         <p class="small muted">${t("The conversation is on WhatsApp. This page shows your offer, whether it was accepted, and how to pay.")}</p>` + $("#chat-banner").innerHTML;
       $("#reply").hidden = true;
+      document.title = t("Your order");
+      const sub = $("header.top .muted"); if (sub) sub.textContent = t("Your order");
+      const note = $("main > p.muted"); if (note) note.textContent = t("Keep this page's address private: it shows your offer and how to pay.");
     }
     const pays = info.payments || [];
     const paid = pays.find((x) => x.status === "approved");

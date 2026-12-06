@@ -55,6 +55,7 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
   app.post("/api/public/chats/:token/messages", publicPostLimit, (req, res) => {
     const conv = getConvByToken(req.params.token);
     if (!conv) return res.status(404).json({ error: "Chat not found" });
+    if (getSettings().whatsapp) return res.status(403).json({ error: "The conversation continues on WhatsApp" });
     try { res.status(201).json(publicMessage(buyerMessage(conv, req.body ?? {}))); }
     catch (e) { send(res, e); }
   });

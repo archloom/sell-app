@@ -13,7 +13,7 @@ import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE, runHooks } 
 import { startMarketplaceRun, MARKETPLACES, latestMpRun } from "./marketplaces.js";
 import { assertBudget, spendSummary } from "./spend.js";
 import { register as registerI18n } from "./i18n.js";
-import { register as registerSettings, publicPaymentMethods } from "./settings.js";
+import { register as registerSettings, publicPaymentMethods, getSettings } from "./settings.js";
 import { makePretty, cutoutAvailable } from "./cutout.js";
 import { register as registerPayments, paymentsEnabled } from "./payments.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
@@ -79,7 +79,7 @@ app.post("/api/login", (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/logout", (req, res) => { res.clearCookie("session"); res.json({ ok: true }); });
-app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? { ...agentConfig, spend: spendSummary(), cutout: cutoutAvailable() } : undefined }));
+app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? { ...agentConfig, spend: spendSummary(), cutout: cutoutAvailable(), whatsapp: getSettings().whatsapp } : undefined }));
 
 // ------------------------------------------------------------------ uploads
 const upload = multer({

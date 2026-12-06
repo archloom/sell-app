@@ -79,5 +79,8 @@ test("WhatsApp number: saved with country code and handed to the store and the b
   assert.equal((await api(server, `/api/public/items/${item.id}`)).body.payment.whatsapp, "525512345678");
   const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "5598765432", message: "Hola", offer: 400 } });
   assert.equal((await api(server, `/api/public/chats/${inq.body.chat_url.split("/").pop()}`)).body.whatsapp, "525512345678");
+  const tok = inq.body.chat_url.split("/").pop();
+  assert.equal((await api(server, `/api/public/chats/${tok}/messages`, { method: "POST", body: { body: "hola" } })).status, 403, "the website chat is off");
   await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "" } });
+  assert.equal((await api(server, `/api/public/chats/${tok}/messages`, { method: "POST", body: { body: "hola" } })).status, 201, "and back on without a number");
 });

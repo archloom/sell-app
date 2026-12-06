@@ -20,7 +20,7 @@
     let u;
     try { u = await api("/api/chats/unread"); } catch { return; }
     const tab = document.querySelector('nav .tab[data-view="chats"]');
-    if (tab) tab.innerHTML = `${t("Chats")} ${u.messages ? `<span class="badge sold">${u.messages}</span>` : ""}`;
+    if (tab) tab.innerHTML = `${tabName()} ${u.messages ? `<span class="badge sold">${u.messages}</span>` : ""}`;
     const stats = $("#stats");
     if (stats && stats.children.length) {
       stats.querySelectorAll(".stat.chat-unread").forEach((el) => el.remove());
@@ -41,6 +41,7 @@
 
   // ------------------------------------------------------------ Chats tab
   SellApp.tabs.push({ id: "chats", label: t("Chats"), render });
+  const tabName = () => (state.config?.whatsapp ? t("Offers") : t("Chats"));
 
   async function render(root) {
     S.root = root;
@@ -148,12 +149,13 @@
     el.innerHTML = `
       <div class="chat-head-wrap">${headHtml}</div>
       <div class="thread">${msgsHtml}</div>
-      <div class="chat-compose">
+      <div class="chat-compose ${state.config?.whatsapp ? "wa-mode" : ""}">
+        ${state.config?.whatsapp ? `<p class="small muted wa-note">${t("The conversation is on WhatsApp. Here you only accept the offer or set the agreed price.")}</p>` : ""}
         <div id="draft-info"></div>
         <textarea id="reply-body" rows="4" maxlength="5000" placeholder="${t("Write your reply…")}"></textarea>
         <div class="toolbar" style="margin:8px 0 0">
           <button class="ai" data-act="draft">${t("✨ Draft reply with AI")}</button>
-          <div class="offer-field"><input id="reply-offer" type="number" min="0" step="any" placeholder="${t("Counter price (optional)")}" /></div>
+          <div class="offer-field"><input id="reply-offer" type="number" min="0" step="any" placeholder="${state.config?.whatsapp ? t("Agreed price (optional)") : t("Counter price (optional)")}" /></div>
           <div style="flex:1"></div>
           <button data-act="accept">${t("Accept offer")}</button>
           <button class="primary" data-act="send">${t("Send")}</button>

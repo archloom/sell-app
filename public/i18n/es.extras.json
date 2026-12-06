@@ -84,5 +84,11 @@
  "I accept {price}. You can see how to pay here:": "Acepto {price}. Aquí puedes ver cómo pagar:",
  "Your order page:": "Tu página de pedido:",
  "Your WhatsApp number. Buyers' offers are saved here and the conversation continues on WhatsApp. Leave it empty to use the built-in chat.": "Tu número de WhatsApp. Las ofertas de los compradores se guardan aquí y la conversación sigue por WhatsApp. Déjalo vacío para usar el chat integrado.",
- "Write the WhatsApp number with its country code, digits only": "Escribe el número de WhatsApp con su código de país, solo dígitos"
+ "Write the WhatsApp number with its country code, digits only": "Escribe el número de WhatsApp con su código de país, solo dígitos",
+ "The conversation continues on WhatsApp": "La conversación sigue por WhatsApp",
+ "Your order": "Tu pedido",
+ "Keep this page's address private: it shows your offer and how to pay.": "No compartas la dirección de esta página: muestra tu oferta y cómo pagar.",
+ "The conversation is on WhatsApp. Here you only accept the offer or set the agreed price.": "La conversación es por WhatsApp. Aquí solo aceptas la oferta o pones el precio acordado.",
+ "Agreed price (optional)": "Precio acordado (opcional)",
+ "Offers": "Ofertas"
 }

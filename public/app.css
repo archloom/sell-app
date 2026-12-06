@@ -167,3 +167,5 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-
 .pay-box h3 { margin: 0 0 6px; }
 .pay-box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
 .pay-box dd { margin: 0; font-weight: 600; word-break: break-all; }
+.chat-compose.wa-mode textarea, .chat-compose.wa-mode [data-act=draft], .chat-compose.wa-mode [data-act=send], .chat-compose.wa-mode #draft-info { display: none; }
+.wa-note { margin: 0 0 6px; }
