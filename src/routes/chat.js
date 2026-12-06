@@ -8,6 +8,7 @@ import {
 import { db, photosFor } from "../db.js";
 import { paymentInstructions } from "../settings.js";
 import { tr } from "../i18n.js";
+import { paymentsFor, publicPayment, paymentsEnabled } from "../payments.js";
 
 // Only these columns ever leave the server on the buyer side.
 const PUBLIC_ITEM_COLS = "id, title, price, currency, status, condition";
@@ -43,6 +44,10 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
       messages: messagesFor(conv.id, after).map(publicMessage),
       // How to pay: only for this buyer, and only after the seller agreed a price.
       payment: conv.status === "agreed" ? paymentInstructions() : null,
+      // Online payment (Mercado Pago): the buyer's own attempts, and whether a pay button makes sense.
+      payments: paymentsFor(conv.id).map(publicPayment),
+      can_pay_online: paymentsEnabled() && conv.status === "agreed" && conv.agreed_price != null
+        && !paymentsFor(conv.id).some((p) => p.status === "approved"),
     });
   });
 

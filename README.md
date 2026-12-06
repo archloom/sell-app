@@ -296,3 +296,21 @@ Writes `backups/backup-<timestamp>/` with a consistent copy of the database (SQL
 - **Payments:** under **Payments** in the dashboard, enter your bank, account holder and CLABE, and optionally a payment link (for example a Mercado Pago link). Buyers see these only in their private chat after you accept a price.
 - **Camera:** every photo box has a **Take a photo** button that opens the phone camera.
 - **White background:** in the item editor, **White background** cuts the item out of the selected photo and makes the result the cover; the original photo stays. It runs on the server with a small open model (`models/cutout.onnx`, U2-Net, Apache-2.0), with no external service.
+
+## Online payments with Mercado Pago
+
+Set `MP_ACCESS_TOKEN` (the production access token of your Mercado Pago application) and buyers can pay online:
+
+- **Buy now:** on the store page the buyer gives name and email and pays the listed price.
+- **Offer:** the buyer sends an offer; after you accept it in the chat, a pay button for the agreed price appears in their chat.
+
+Every attempt is tracked under **Payments** in the dashboard (checkout opened, pending, paid, rejected, refunded) with the amount you receive after fees. When a payment is approved the chat is marked agreed and the item reserved. The status always comes from Mercado Pago's API (`GET /v1/payments/:id`), never from the webhook body or the return URL, and an approved payment for less than the agreed amount is not accepted.
+
+| Variable | Purpose |
+|---|---|
+| `MP_ACCESS_TOKEN` | Access token (`APP_USR-...`); without it online payment is off |
+| `MP_WEBHOOK_SECRET` | Optional: the secret key from Your integrations > Webhooks, to check the `x-signature` of notifications |
+| `PUBLIC_URL` | Public https address of the site (on Railway it is detected automatically) |
+| `MP_SANDBOX` | `true` to send buyers to the sandbox checkout while testing with test credentials |
+
+The checkout sets `notification_url` to `/api/mp/webhook` on each payment, so no webhook has to be configured in Mercado Pago for it to work.

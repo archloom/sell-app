@@ -57,6 +57,14 @@ function money(v, currency = "USD") {
   }
 }
 
+// Mercado Pago payment progress, in words.
+const PAY_STATUS = {
+  created: t("Checkout opened, not paid yet"), pending: t("Payment pending"), in_process: t("Payment being reviewed"),
+  authorized: t("Payment authorized"), approved: t("Paid"), rejected: t("Payment rejected"), cancelled: t("Payment cancelled"),
+  refunded: t("Refunded"), charged_back: t("Charged back"), failed: t("Could not start the payment"),
+  amount_mismatch: t("Paid a different amount"),
+};
+const payLabel = (s) => PAY_STATUS[s] || s;
 const CONDITION_LABELS = { new: t("New"), like_new: t("Like new"), good: t("Good"), fair: t("Fair"), poor: t("Poor") };
 
 async function api(path, opts = {}) {

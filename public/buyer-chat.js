@@ -52,6 +52,19 @@
       ${p.cash ? `<p class="small muted">${t("Cash on pickup is also accepted.")}</p>` : ""}
       ${p.payment_notes ? `<p class="small">${esc(p.payment_notes)}</p>` : ""}
     </div>`;
+    const pays = info.payments || [];
+    const paid = pays.find((x) => x.status === "approved");
+    if (paid || pays.length || info.can_pay_online) $("#chat-banner").innerHTML += `<div class="pay-box">
+      ${paid ? `<h3>✅ ${t("Paid: {price}", { price: money(paid.amount, paid.currency) })}</h3><p class="small">${t("The seller has been told. Use this chat to arrange the handover.")}</p>`
+        : `${info.can_pay_online ? `<p><button type="button" class="primary" id="pay-online">${t("Pay {price} with Mercado Pago", { price: money(c.agreed_price, item?.currency) })}</button></p>` : ""}
+           ${pays[0] ? `<p class="small muted">${t("Last attempt")}: ${esc(payLabel(pays[0].status))}</p>` : ""}`}
+    </div>`;
+    const payBtn = $("#pay-online");
+    if (payBtn) payBtn.onclick = async () => {
+      payBtn.disabled = true;
+      try { location.href = (await api(`${base}/pay`, { method: "POST" })).checkout_url; }
+      catch (err) { toast(err.message); payBtn.disabled = false; }
+    };
     const copy = $("#copy-clabe");
     if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(p.bank_clabe); toast(t("Copied")); } catch { /* select by hand */ } };
     const form = $("#reply");
@@ -62,7 +75,8 @@
   async function poll() {
     try {
       const data = await api(`${base}?after=${lastId}`);
-      const statusChanged = !info || info.conversation.status !== data.conversation.status;
+      const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online]);
+      const statusChanged = !info || info.conversation.status !== data.conversation.status || paySig(info) !== paySig(data);
       info = { ...data, messages: undefined, payment: data.payment ?? info?.payment ?? null };
       if (statusChanged || !$("#chat-item").innerHTML) renderHeader();
       if (data.messages.length) {

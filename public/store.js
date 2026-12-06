@@ -58,7 +58,9 @@ async function openItem(id) {
             <input name="offer" type="number" min="0" step="any" inputmode="decimal" placeholder="${item.price ?? ""}" />
             <label>${t("Message")}</label>
             <textarea name="message" required maxlength="3000">${t("Hi! Is this still available?")}</textarea>
-            <p><button class="primary" type="submit">${t("Send")}</button></p>
+            <p><button class="primary" type="submit">${t("Send")}</button>
+              ${item.payment?.online ? `<button type="button" class="ai" id="buy-now">${t("Buy now for {price}", { price: money(item.price, item.currency) })}</button>` : ""}</p>
+            ${item.payment?.online ? `<p class="small muted">${t("Buy now: pay the full price online with Mercado Pago. Or send an offer and pay once the seller accepts.")}</p>` : ""}
             ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${t("You get the payment details in your private chat once the seller accepts.")}</p>` : ""}
           </form>
         </div>` : ""}
@@ -67,6 +69,16 @@ async function openItem(id) {
   m.root.addEventListener("closed", () => history.replaceState(null, "", location.pathname));
   wireGallery(m.el);
   const form = $("#ask", m.el);
+  const buy = $("#buy-now", m.el);
+  if (buy) buy.onclick = async () => {
+    const f = new FormData(form);
+    if (!String(f.get("name")).trim() || !String(f.get("contact")).trim()) return toast(t("Write your name and email first."));
+    buy.disabled = true;
+    try {
+      const r = await api(`/api/public/items/${id}/pay`, { method: "POST", body: { name: f.get("name"), contact: f.get("contact") } });
+      location.href = r.checkout_url;
+    } catch (err) { toast(err.message); buy.disabled = false; }
+  };
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     try {

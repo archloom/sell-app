@@ -26,6 +26,10 @@ const PUBLIC_ROUTES = new Set([
   "GET /chat/:token",
   "GET /api/public/chats/:token",
   "POST /api/public/chats/:token/messages",
+  "POST /api/public/items/:id/pay", // buyer starts a checkout
+  "POST /api/public/chats/:token/pay",
+  "GET /pago", // return page from Mercado Pago: status is re-read from their API
+  "POST /api/mp/webhook", // Mercado Pago notification: only a hint, verified against their API
   "GET /admin",
 ]);
 

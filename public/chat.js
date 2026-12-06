@@ -72,6 +72,7 @@
           <b>${esc(c.buyer_name)}</b>
           ${c.seller_unread ? `<span class="badge sold">${t("{n} new", { n: c.seller_unread })}</span>` : ""}
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
+          ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
           <span class="spacer"></span><span class="muted small">${esc(fmtTime(c.last_message_at))}</span>
         </div>
         <div class="small chat-row-item">${esc(c.item_title || t("Untitled item"))} · ${money(c.item_price, c.currency)}</div>
@@ -112,6 +113,7 @@
         <div>
           <b>${esc(c.buyer_name)}</b> · <a href="${esc(contactHref(c.buyer_contact))}">${esc(c.buyer_contact)}</a>
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
+          ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
           ${c.status === "agreed" ? `<b class="small">${t("Agreed at {price}", { price: money(c.agreed_price, cur) })}</b>` : ""}
           <div class="small">
             <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || t("Untitled item"))}</a>

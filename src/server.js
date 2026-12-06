@@ -15,6 +15,7 @@ import { assertBudget, spendSummary } from "./spend.js";
 import { register as registerI18n } from "./i18n.js";
 import { register as registerSettings, publicPaymentMethods } from "./settings.js";
 import { makePretty, cutoutAvailable } from "./cutout.js";
+import { register as registerPayments, paymentsEnabled } from "./payments.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
@@ -174,7 +175,7 @@ app.get("/api/public/items", (req, res) => {
 app.get("/api/public/items/:id", (req, res) => {
   const row = db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE id=? AND status IN ('listed','reserved','sold')`).get(req.params.id);
   if (!row) return res.status(404).json({ error: "Not found" });
-  res.json({ ...row, photos: photosFor(row.id), payment: publicPaymentMethods() });
+  res.json({ ...row, photos: photosFor(row.id), payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
 });
 
 app.post("/api/public/items/:id/inquiries", publicPostLimit, (req, res) => {
@@ -388,6 +389,7 @@ app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
 registerMarketplaces(app, { requireAdmin, wrap, getItem, updateItem });
 registerChat(app, { requireAdmin, wrap, getItem, updateItem });
 registerSettings(app, { requireAdmin });
+registerPayments(app, { requireAdmin, wrap, getItem, updateItem });
 registerPricing(app, { requireAdmin, wrap, getItem, updateItem });
 
 // ------------------------------------------------------------------ static

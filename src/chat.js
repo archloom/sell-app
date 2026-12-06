@@ -199,7 +199,8 @@ export function listConversations({ itemId } = {}) {
       (SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_body,
       (SELECT sender FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_sender,
       (SELECT offer FROM messages m WHERE m.conversation_id=c.id AND m.offer IS NOT NULL ORDER BY id DESC LIMIT 1) AS latest_offer,
-      (SELECT sender FROM messages m WHERE m.conversation_id=c.id AND m.offer IS NOT NULL ORDER BY id DESC LIMIT 1) AS latest_offer_by
+      (SELECT sender FROM messages m WHERE m.conversation_id=c.id AND m.offer IS NOT NULL ORDER BY id DESC LIMIT 1) AS latest_offer_by,
+      (SELECT status FROM payments p WHERE p.conversation_id=c.id ORDER BY (p.status='approved') DESC, p.id DESC LIMIT 1) AS payment_status
     FROM conversations c JOIN items i ON i.id=c.item_id
     ${itemId ? "WHERE c.item_id=@itemId" : ""}
     ORDER BY (c.seller_unread > 0) DESC, (c.status='open') DESC, c.last_message_at DESC, c.id DESC
