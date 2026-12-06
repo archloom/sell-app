@@ -15,11 +15,19 @@ import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
 import { trackItemUpdate } from "./pricing.js";
 import { register as registerPricing } from "./routes/pricing.js";
+import { applySecurity } from "./security.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
+applySecurity(app);
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
+app.get("/api/health", (req, res) => {
+  try { db.prepare("SELECT 1").get(); res.json({ ok: true }); }
+  catch (e) { res.status(503).json({ ok: false, error: e.message }); }
+});
+// Exit promptly on stop signals (node as PID 1 in a container ignores them by default).
+for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => process.exit(0));
 
 // ------------------------------------------------------------------ auth
 // Single-owner admin login. Set ADMIN_PASSWORD in .env; otherwise a random one is printed at startup.
@@ -155,7 +163,9 @@ app.get("/api/items", requireAdmin, (req, res) => {
 });
 
 app.post("/api/items", requireAdmin, upload.array("photos", 12), wrap(async (req, res) => {
-  const fields = cleanItemInput({ currency: agentConfig.currency, ...req.body });
+  let fields;
+  try { fields = cleanItemInput({ currency: agentConfig.currency, ...req.body }); }
+  catch (e) { return res.status(400).json({ error: e.message }); }
   const keys = Object.keys(fields);
   const { lastInsertRowid } = keys.length
     ? db.prepare(`INSERT INTO items (${keys.join(",")}) VALUES (${keys.map((k) => "@" + k).join(",")})`).run(fields)

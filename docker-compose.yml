@@ -1,0 +1,25 @@
+# docker compose up -d --build
+# Settings come from .env (copy .env.example). Data persists in the "sell-data" volume.
+services:
+  app:
+    build: .
+    image: sell-app
+    restart: unless-stopped
+    init: true                # forwards SIGTERM so `docker compose stop` is quick
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      PORT: "3000"
+    ports:
+      # Bound to localhost: put a reverse proxy with HTTPS (Caddy, nginx) in front.
+      # Set TRUST_PROXY=1 in .env when you do.
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    volumes:
+      - sell-data:/data
+      - sell-backups:/backups
+
+volumes:
+  sell-data:
+  sell-backups:

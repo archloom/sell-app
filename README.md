@@ -117,16 +117,106 @@ Code: `src/chat.js` (tables, migration, AI reply agent), `src/routes/chat.js` (r
 ## Project layout
 
 ```
-src/server.js   Express API: auth, items, photos, agent runs, inquiries, storefront
-src/chat.js     Buyer chat: tables, inquiry migration, AI reply agent (src/routes/chat.js = routes)
-src/agents.js   Research agent + listing agent (Claude API)
-src/db.js       SQLite schema and helpers
-public/         Storefront (index.html, store.js) and dashboard (admin.html, admin.js)
-data/           Database and uploaded photos (created at first run, git-ignored)
+src/server.js         Express API: auth, items, photos, agent runs, inquiries, storefront
+src/agents.js         Research agent + listing agent (Claude API)
+src/marketplaces.js   Per-site listing versions: site config, agent, tables
+src/chat.js           Buyer chat: tables, inquiry migration, AI reply agent
+src/pricing.js        Price history, stale items, price re-check agent, scheduler, insights
+src/routes/*.js       API routes for marketplaces, chat and pricing
+src/security.js       Security headers, trust proxy, login rate limit
+src/db.js             SQLite schema and helpers
+public/               Storefront (index.html, store.js), buyer chat (chat.html, buyer-chat.js),
+                      dashboard (admin.html, admin.js) and feature scripts (marketplaces.js, chat.js, pricing.js)
+scripts/backup.js     Online database + photo backups
+test/                 node:test suite with a fake Claude server (npm test)
+data/                 Database and uploaded photos (created at first run, git-ignored)
 ```
+
+## Testing
+
+```bash
+npm test
+```
+
+Uses Node's built-in test runner (`node:test`). Each test file starts the real server on a random port with a temporary data folder and calls it over HTTP. The AI pipeline is tested against a local fake of the Claude API, so no API key or network access is needed. See [`test/README.md`](test/README.md) for the helpers and how to add tests for a new feature. CI (`.github/workflows/ci.yml`) runs the tests and builds the Docker image on every push and pull request.
 
 ## Deploying
 
-Any host that runs Node and keeps a persistent disk works (a VPS, Railway or Fly.io with a volume, Render with a disk).
-Set `NODE_ENV=production` (secure cookies, needs HTTPS) and the variables above, and point `DATA_DIR` at the persistent volume.
-Back up `data/` to keep your items and photos.
+Any host that runs Node 22 or Docker and keeps a **persistent disk** works. All state is in `DATA_DIR` (the SQLite database and the photos), so that folder must live on a volume that survives restarts and redeploys.
+
+In production:
+
+- Set `NODE_ENV=production`. Login cookies are then marked `Secure`, so the site **must be served over HTTPS** (logging in over plain HTTP silently fails, except on `localhost`).
+- Set a strong `ADMIN_PASSWORD` and a long random `SESSION_SECRET` (e.g. `openssl rand -hex 32`).
+- Behind a reverse proxy or a platform load balancer, set `TRUST_PROXY=1` (one proxy hop) so the app sees the real client IP (for the login rate limit) and knows the request was HTTPS. Leave it unset when clients connect directly, otherwise anyone can spoof their IP with an `X-Forwarded-For` header.
+- Health check: `GET /api/health` returns `{"ok":true}` when the database answers.
+- Built in: security headers (Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, HSTS over HTTPS) and a login rate limit (`LOGIN_RATE_LIMIT` attempts per `LOGIN_RATE_WINDOW_MS`, default 10 per 15 minutes per IP).
+
+### Docker / Docker Compose on a VPS
+
+The image (`Dockerfile`) runs as a non-root user, stores data in the `/data` volume, and has a `HEALTHCHECK`.
+
+```bash
+cp .env.example .env          # set ADMIN_PASSWORD, SESSION_SECRET, ANTHROPIC_API_KEY, TRUST_PROXY=1
+docker compose up -d --build  # app on 127.0.0.1:3000, data in the "sell-data" volume
+docker compose logs -f
+```
+
+`docker-compose.yml` publishes the app on `127.0.0.1` only, so put an HTTPS reverse proxy in front. With [Caddy](https://caddyserver.com) (automatic Let's Encrypt certificates) the whole config is:
+
+```
+shop.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+To update: `git pull && docker compose up -d --build`. Without Compose: `docker build -t sell-app . && docker run -d --init -p 127.0.0.1:3000:3000 --env-file .env -v sell-data:/data sell-app`.
+
+### Render
+
+Create a **Web Service** from the repo with the Docker runtime (or the Node runtime: build `npm ci --omit=dev`, start `npm start`). Add a **persistent disk** mounted at `/data` and set `DATA_DIR=/data`, `NODE_ENV=production`, `TRUST_PROXY=1` and the other variables in the dashboard. Set the health check path to `/api/health`. Render provides HTTPS. Disks need a paid instance type and only allow a single instance, which is what this app expects (SQLite, in-memory rate limit).
+
+### Fly.io
+
+```bash
+fly launch --no-deploy                 # detects the Dockerfile
+fly volumes create sell_data --size 1  # in the same region as the app
+fly secrets set ADMIN_PASSWORD=... SESSION_SECRET=... ANTHROPIC_API_KEY=...
+```
+
+In `fly.toml`, mount the volume and set the environment:
+
+```toml
+[env]
+  NODE_ENV = "production"
+  DATA_DIR = "/data"
+  TRUST_PROXY = "1"
+
+[mounts]
+  source = "sell_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+
+[[http_service.checks]]
+  path = "/api/health"
+  interval = "30s"
+  timeout = "5s"
+```
+
+Then `fly deploy`. If the app fails at startup with `EACCES` on `/data`, the volume is owned by root while the image runs as the `node` user (uid 1000): fix it once with `fly ssh console -C "chown -R 1000:1000 /data"` (the same applies to any platform disk mounted as root). Run a single machine (`fly scale count 1`): SQLite on a volume is not shared between machines.
+
+### Backups
+
+```bash
+npm run backup
+```
+
+Writes `backups/backup-<timestamp>/` with a consistent copy of the database (SQLite's online backup, safe while the server is running) and the `uploads/` folder, and keeps the newest 14. Settings: `BACKUP_DIR` (default `./backups`), `BACKUP_KEEP` (default 14), `DATA_DIR`.
+
+- Docker Compose: `docker compose exec app node scripts/backup.js` writes to the `sell-backups` volume (`/backups`).
+- Schedule it daily, e.g. with cron on the host: `15 3 * * * cd /srv/sell-app && docker compose exec -T app node scripts/backup.js`.
+- Copy backups **off the server** too (e.g. `rsync`, `rclone` to object storage); a backup on the same disk does not survive losing the disk.
+- To restore: stop the app, replace `DATA_DIR/app.db` (delete any `app.db-wal` / `app.db-shm`) and `DATA_DIR/uploads/` with the copies from a backup folder, start the app.

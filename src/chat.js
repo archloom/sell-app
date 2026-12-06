@@ -91,7 +91,8 @@ export class HttpError extends Error {
 }
 
 function text(v, field, max, { required = true } = {}) {
-  const s = typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
+  if (v != null && typeof v !== "string") throw new HttpError(400, `${field} must be text`);
+  const s = (v ?? "").trim();
   if (required && !s) throw new HttpError(400, `${field} is required`);
   if (s.length > max) throw new HttpError(400, `${field} is too long (max ${max} characters)`);
   return s;
