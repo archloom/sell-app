@@ -15,13 +15,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { db, UPLOAD_DIR, photosFor, safeJson, CONDITIONS } from "./db.js";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+export const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 const CURRENCY = process.env.CURRENCY || "USD";
 const LANGUAGE = process.env.LISTING_LANGUAGE || "English";
 const MAX_PHOTOS_TO_AI = 6;
 
 let _client;
-function client() {
+export function client() {
   // Created lazily so the web app still starts when no credentials are set yet.
   // Resolves ANTHROPIC_API_KEY (or an `ant auth login` profile) from the environment.
   if (!_client) _client = new Anthropic();

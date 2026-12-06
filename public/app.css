@@ -81,3 +81,41 @@ pre.notes { white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, monospace
 .inq .meta { font-size: 13px; color: var(--muted); }
 details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
 .login { max-width: 360px; margin: 12vh auto; }
+
+/* ===================================================== feature: buyer chat (public/chat.js, buyer-chat.js) */
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chats-layout { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 18px; align-items: start; }
+@media (max-width: 820px) { .chats-layout { grid-template-columns: 1fr; } }
+.chat-list { max-height: calc(100vh - 140px); overflow-y: auto; }
+.chat-row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 14px; background: transparent; }
+.chat-row:hover { background: #faf9f6; }
+.chat-row.active { background: #f0f7f3; }
+.chat-row.unread b { color: var(--accent); }
+.chat-row-top { display: flex; gap: 6px; align-items: center; }
+.chat-row-top .spacer { flex: 1; }
+.chat-row-item { margin-top: 2px; }
+.chat-row-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-thread { display: flex; flex-direction: column; min-height: 420px; }
+.chat-head { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.thread { flex: 1; padding: 14px 16px; overflow-y: auto; max-height: 55vh; min-height: 200px; display: flex; flex-direction: column; gap: 10px; background: #fbfaf8; }
+.msg { display: flex; flex-direction: column; max-width: 78%; }
+.msg.me { align-self: flex-end; align-items: flex-end; }
+.msg.them { align-self: flex-start; }
+.msg .bubble { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.msg.me .bubble { background: #e2f1e8; border-color: #cfe6d8; }
+.msg .meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.offer-tag { font-weight: 700; font-size: 13px; color: var(--warn); margin-bottom: 2px; }
+.chat-compose { padding: 12px 16px; border-top: 1px solid var(--line); }
+.chat-compose .offer-field { min-width: 170px; max-width: 220px; }
+.chat-compose .offer-field label { margin-top: 0; }
+.draft-info { border: 1px solid #d7d1f7; background: #faf9ff; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 14px; }
+.draft-info.error { border-color: #ecc; background: #fdf5f5; }
+.chat-main { max-width: 760px; }
+.chat-item { padding: 12px 16px; margin-bottom: 14px; }
+.chat-item-row { display: flex; gap: 14px; align-items: center; }
+.chat-thumb { width: 64px; height: 64px; border-radius: 8px; background: #ecebe7 center/cover no-repeat; flex: none; }
+.chat-box { display: flex; flex-direction: column; }
+.chat-banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+.chat-banner.ok { background: #e2f1e8; color: var(--accent); }
+.chat-banner.closed { background: #ecebe7; color: var(--muted); }
+/* ===================================================== end feature: buyer chat */

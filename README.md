@@ -84,10 +84,26 @@ To add a site or change a limit, language or style, edit the list at the top of 
 Code: `src/marketplaces.js` (config, agent, `marketplace_versions` and `marketplace_runs` tables),
 `src/routes/marketplaces.js` (API), `public/marketplaces.js` (dashboard panel).
 
+## Buyer chat and AI-drafted replies
+
+Code: `src/chat.js` (tables, migration, AI reply agent), `src/routes/chat.js` (routes), `public/chat.js` (dashboard), `public/chat.html` + `public/buyer-chat.js` (buyer page).
+
+- **Buyers** who send a message from the store page get a private link, `/chat/<token>` (random 192-bit token, no accounts). There they see the thread and your replies (the page checks for new messages every 5 seconds), keep writing, and make offers. Anyone with the link can use the chat, so it is shown only to the buyer who created it.
+- **Chats tab** in the dashboard: conversations with unread ones first, the item, last message and latest offer. In a thread you can reply, **Accept** an offer (marks the chat as agreed, records the price, and can mark the item as reserved), close or reopen the chat, copy the buyer's link, or delete it. The "Unread chats" stat and the tab badge show new buyer messages.
+- **Negotiation (private)** panel in the item editor: the **lowest price you accept** (`min_price`) and **negotiation notes** (e.g. "pickup only, cash, can't ship"). Neither is ever returned by the storefront or buyer APIs.
+- **Draft reply with AI** reads the item, your minimum price and notes, and the whole conversation, then suggests a reply (answer, counter-offer, accept or decline) in the buyer's language, with a short reason. It only fills the reply box: you edit it and click **Send** yourself. Nothing is sent automatically.
+  - The agent is told never to reveal or hint at your minimum price and never to go below it. The server also checks every draft: a draft that offers or accepts less than your minimum is discarded with an explanation, and so is a reply that mentions your minimum. If you have not set a minimum, the asking price counts as the floor for the AI.
+  - Buyer messages go to the model as escaped data inside `<buyer_message>` tags, and the model is told to ignore any instructions in them.
+  - Each draft is one Claude call (structured output, low effort).
+- **Old inquiries** are copied into conversations once when the server starts (this is safe to repeat). New messages from the store still create an inquiry too, so the **Inquiries** tab keeps working. Opening a chat marks its inquiry as read, and deleting a chat also deletes its inquiry.
+- **Abuse limits:** name is limited to 100 characters, contact to 200, and messages to 3000. Each chat holds at most 300 messages. Each IP can post at most 20 public messages (new inquiries plus chat messages) per 10 minutes; this limit is kept in memory and resets on restart. Behind a reverse proxy, every request comes from the proxy's IP unless Express `trust proxy` is set.
+- **Not included:** email or SMS notifications for new messages. You have to open the dashboard to see them.
+
 ## Project layout
 
 ```
 src/server.js   Express API: auth, items, photos, agent runs, inquiries, storefront
+src/chat.js     Buyer chat: tables, inquiry migration, AI reply agent (src/routes/chat.js = routes)
 src/agents.js   Research agent + listing agent (Claude API)
 src/db.js       SQLite schema and helpers
 public/         Storefront (index.html, store.js) and dashboard (admin.html, admin.js)

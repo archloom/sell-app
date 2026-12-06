@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex" />
+  <title>Your chat with the seller</title>
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body class="buyer-chat">
+  <header class="top">
+    <h1><a href="/" style="text-decoration:none">For Sale</a></h1>
+    <span class="muted small">Private chat with the seller</span>
+  </header>
+  <main class="chat-main">
+    <div id="chat-item" class="card chat-item"></div>
+    <div id="chat-banner"></div>
+    <div class="card chat-box">
+      <div id="thread" class="thread" aria-live="polite"></div>
+      <form id="reply" class="chat-compose">
+        <textarea name="body" required maxlength="3000" placeholder="Write a message…" rows="3"></textarea>
+        <div class="toolbar" style="margin:8px 0 0">
+          <div class="offer-field"><label for="offer">Make an offer (optional)</label>
+            <input id="offer" name="offer" type="number" min="0" step="any" /></div>
+          <div style="flex:1"></div>
+          <button class="primary" type="submit">Send</button>
+        </div>
+      </form>
+    </div>
+    <p class="muted small">Keep this page's address private: anyone with the link can read and write in this chat.</p>
+  </main>
+  <div id="modal-root"></div>
+  <script src="/common.js"></script>
+  <script src="/buyer-chat.js"></script>
+</body>
+</html>
