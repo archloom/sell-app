@@ -88,6 +88,7 @@ export const ITEM_FIELDS = [
   "title", "description", "category", "brand", "model", "condition",
   "price", "price_low", "price_high", "currency", "keywords", "seller_notes",
   "status", "sold_price", "sold_at",
+  "min_price", "negotiation_notes", // private negotiation settings (chat feature); never in public routes
 ];
 export const STATUSES = ["draft", "listed", "reserved", "sold", "archived"];
 export const CONDITIONS = ["new", "like_new", "good", "fair", "poor"];

@@ -1,0 +1,346 @@
+// Seller dashboard: "Chats" tab (buyer conversations, AI-drafted replies, offers)
+// and a "Negotiation" panel in the item editor. Uses the SellApp hooks from admin.js.
+(() => {
+  const S = { selected: null, timer: null, root: null, draft: null, detail: null };
+
+  const fmtTime = (s) => {
+    const d = new Date(String(s).replace(" ", "T") + "Z");
+    return isNaN(d) ? s : d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+  };
+  const STATUS_BADGE = { open: "listed", agreed: "reserved", closed: "draft" };
+  const contactHref = (c) => (/@/.test(c) ? `mailto:${c}` : `tel:${c.replace(/[^\d+]/g, "")}`);
+
+  // ------------------------------------------------------------ unread counters (tab + stats)
+  async function updateUnread() {
+    let u;
+    try { u = await api("/api/chats/unread"); } catch { return; }
+    const tab = document.querySelector('nav .tab[data-view="chats"]');
+    if (tab) tab.innerHTML = `Chats ${u.messages ? `<span class="badge sold">${u.messages}</span>` : ""}`;
+    const stats = $("#stats");
+    if (stats && stats.children.length) {
+      stats.querySelectorAll(".stat.chat-unread").forEach((el) => el.remove());
+      stats.insertAdjacentHTML("beforeend",
+        `<div class="stat chat-unread"><div class="k">Unread chats</div><div class="v">${u.conversations}</div></div>`);
+    }
+  }
+  // admin.js re-renders #stats on every refresh; add our card back each time.
+  function watchStats() {
+    const stats = $("#stats");
+    if (!stats) return;
+    new MutationObserver(() => {
+      if (stats.children.length && !stats.querySelector(".stat.chat-unread")) updateUnread();
+    }).observe(stats, { childList: true });
+  }
+  window.addEventListener("load", () => { watchStats(); setTimeout(updateUnread, 300); });
+
+  // ------------------------------------------------------------ Chats tab
+  SellApp.tabs.push({ id: "chats", label: "Chats", render });
+
+  async function render(root) {
+    S.root = root;
+    if (!root.querySelector(".chats-layout")) {
+      root.innerHTML = `<div class="chats-layout">
+        <div class="card chat-list" id="chat-list"></div>
+        <div class="card chat-thread" id="chat-thread"><div class="empty">Select a conversation</div></div>
+      </div>`;
+    }
+    await loadList();
+    if (S.selected) await loadThread(S.selected, { keepCompose: true });
+    clearInterval(S.timer);
+    S.timer = setInterval(() => {
+      if (!document.body.contains(root) || root.hidden) return clearInterval(S.timer);
+      if (document.hidden) return;
+      loadList();
+      if (S.selected) loadThread(S.selected, { keepCompose: true });
+    }, 8000);
+  }
+
+  async function loadList() {
+    const list = await api("/api/chats");
+    const el = $("#chat-list", S.root);
+    if (!list.length) {
+      el.innerHTML = `<div class="empty">No chats yet. When a buyer messages you from the store, the conversation shows up here.</div>`;
+      return;
+    }
+    el.innerHTML = list.map((c) => `
+      <button class="chat-row ${c.id === S.selected ? "active" : ""} ${c.seller_unread ? "unread" : ""}" data-id="${c.id}">
+        <div class="chat-row-top">
+          <b>${esc(c.buyer_name)}</b>
+          ${c.seller_unread ? `<span class="badge sold">${c.seller_unread} new</span>` : ""}
+          <span class="badge ${STATUS_BADGE[c.status]}">${esc(c.status)}</span>
+          <span class="spacer"></span><span class="muted small">${esc(fmtTime(c.last_message_at))}</span>
+        </div>
+        <div class="small chat-row-item">${esc(c.item_title || "Untitled item")} · ${money(c.item_price, c.currency)}</div>
+        <div class="small muted chat-row-last">${c.last_sender === "seller" ? "You: " : ""}${esc((c.last_body || "").slice(0, 120))}</div>
+        ${c.status === "agreed" ? `<div class="small"><b>Agreed: ${money(c.agreed_price, c.currency)}</b></div>`
+          : c.latest_offer != null ? `<div class="small"><b>Latest offer: ${money(c.latest_offer, c.currency)}</b> <span class="muted">(${c.latest_offer_by === "buyer" ? "buyer" : "you"})</span></div>` : ""}
+      </button>`).join("");
+    el.querySelectorAll(".chat-row").forEach((b) => (b.onclick = () => {
+      S.selected = Number(b.dataset.id);
+      S.draft = null;
+      el.querySelectorAll(".chat-row").forEach((x) => x.classList.toggle("active", x === b));
+      loadThread(S.selected).then(() => { loadList(); updateUnread(); });
+    }));
+  }
+
+  function messageHtml(m, currency) {
+    return `<div class="msg ${m.sender === "seller" ? "me" : "them"}" data-id="${m.id}">
+      <div class="bubble">${m.offer != null ? `<div class="offer-tag">${m.sender === "buyer" ? "Buyer offers" : "Your offer"}: ${money(m.offer, currency)}</div>` : ""}${esc(m.body)}</div>
+      <div class="meta">${m.sender === "seller" ? "You" : "Buyer"} · ${esc(fmtTime(m.created_at))}${m.ai_drafted ? ' · <span class="badge ai">AI draft</span>' : ""}</div>
+    </div>`;
+  }
+
+  async function loadThread(id, { keepCompose = false } = {}) {
+    let c;
+    try { c = await api(`/api/chats/${id}`); } catch (err) {
+      if (err.status === 404) { S.selected = null; $("#chat-thread", S.root).innerHTML = `<div class="empty">Select a conversation</div>`; }
+      return;
+    }
+    if (S.selected !== id) return; // user switched while loading
+    const el = $("#chat-thread", S.root);
+    const cur = c.item?.currency || "USD";
+    const prev = S.detail;
+    S.detail = c;
+    const sameThread = keepCompose && prev?.id === c.id && el.querySelector(".chat-compose");
+
+    const headHtml = `
+      <div class="chat-head">
+        <div>
+          <b>${esc(c.buyer_name)}</b> · <a href="${esc(contactHref(c.buyer_contact))}">${esc(c.buyer_contact)}</a>
+          <span class="badge ${STATUS_BADGE[c.status]}">${esc(c.status)}</span>
+          ${c.status === "agreed" ? `<b class="small">Agreed at ${money(c.agreed_price, cur)}</b>` : ""}
+          <div class="small">
+            <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || "Untitled item")}</a>
+            · asking ${money(c.item?.price, cur)}
+            · <span class="muted">your minimum: ${c.item?.min_price != null ? money(c.item.min_price, cur) : "not set"} (private)</span>
+            ${c.item?.status && c.item.status !== "listed" ? `<span class="badge ${esc(c.item.status)}">${esc(c.item.status)}</span>` : ""}
+          </div>
+        </div>
+        <div class="toolbar" style="margin:0">
+          <button class="ghost small" data-act="copy-link" title="Copy the buyer's private chat link">Copy buyer link</button>
+          ${c.status === "closed" ? `<button class="small" data-act="reopen">Reopen</button>` : `<button class="small" data-act="close">Close chat</button>`}
+          ${c.status === "agreed" ? `<button class="small" data-act="reopen">Undo deal</button>` : ""}
+          <button class="ghost small danger" data-act="delete">Delete</button>
+        </div>
+      </div>`;
+    const msgsHtml = c.messages.map((m) => messageHtml(m, cur)).join("");
+
+    if (sameThread) {
+      $(".chat-head-wrap", el).innerHTML = headHtml;
+      const thread = $(".thread", el);
+      const lastShown = Number(thread.lastElementChild?.dataset.id || 0);
+      const lastNow = c.messages[c.messages.length - 1]?.id || 0;
+      if (lastNow !== lastShown) { thread.innerHTML = msgsHtml; thread.scrollTop = thread.scrollHeight; }
+      updateAcceptButton(el, c);
+      wireHead(el, c);
+      return;
+    }
+
+    el.innerHTML = `
+      <div class="chat-head-wrap">${headHtml}</div>
+      <div class="thread">${msgsHtml}</div>
+      <div class="chat-compose">
+        <div id="draft-info"></div>
+        <textarea id="reply-body" rows="4" maxlength="5000" placeholder="Write your reply…"></textarea>
+        <div class="toolbar" style="margin:8px 0 0">
+          <button class="ai" data-act="draft">✨ Draft reply with AI</button>
+          <div class="offer-field"><input id="reply-offer" type="number" min="0" step="any" placeholder="Counter price (optional)" /></div>
+          <div style="flex:1"></div>
+          <button data-act="accept">Accept offer</button>
+          <button class="primary" data-act="send">Send</button>
+        </div>
+      </div>`;
+    const thread = $(".thread", el);
+    thread.scrollTop = thread.scrollHeight;
+    renderDraftInfo(el, c);
+    updateAcceptButton(el, c);
+    wireHead(el, c);
+    wireCompose(el);
+  }
+
+  function updateAcceptButton(el, c) {
+    const b = el.querySelector('[data-act="accept"]');
+    if (!b) return;
+    b.hidden = c.status !== "open";
+    b.textContent = c.latest_buyer_offer != null ? `Accept ${money(c.latest_buyer_offer, c.item?.currency)}` : "Accept / agree price";
+  }
+
+  function wireHead(el, c) {
+    el.querySelectorAll("[data-open-item]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); SellApp.openEditor(a.dataset.openItem); }));
+    el.querySelectorAll(".chat-head [data-act]").forEach((b) => (b.onclick = () => headAction(b.dataset.act, c)));
+  }
+
+  async function headAction(act, c) {
+    try {
+      if (act === "copy-link") {
+        await navigator.clipboard.writeText(location.origin + c.chat_url);
+        return toast("Buyer link copied");
+      }
+      if (act === "close" || act === "reopen") {
+        if (act === "close" && !confirm("Close this chat? The buyer will no longer be able to write.")) return;
+        await api(`/api/chats/${c.id}/status`, { method: "POST", body: { status: act === "close" ? "closed" : "open" } });
+      }
+      if (act === "delete") {
+        if (!confirm("Delete this conversation and all its messages?")) return;
+        await api(`/api/chats/${c.id}`, { method: "DELETE" });
+        S.selected = null;
+        $("#chat-thread", S.root).innerHTML = `<div class="empty">Select a conversation</div>`;
+        await loadList();
+        return updateUnread();
+      }
+      await loadThread(c.id, { keepCompose: true });
+      loadList();
+    } catch (err) { toast(err.message); }
+  }
+
+  function renderDraftInfo(el, c) {
+    const box = $("#draft-info", el);
+    const d = S.draft?.convId === c.id ? S.draft : null;
+    if (!d) { box.innerHTML = ""; return; }
+    if (d.loading) { box.innerHTML = `<div class="draft-info"><span class="spinner"></span> Drafting a reply…</div>`; return; }
+    if (d.error) { box.innerHTML = `<div class="draft-info error">${esc(d.error)}</div>`; return; }
+    const r = d.draft;
+    const label = { answer: "Answer", counter: "Counter-offer", accept: "Accept offer", decline: "Decline" }[r.action];
+    box.innerHTML = `<div class="draft-info">
+      <span class="badge ai">AI draft</span> <b>${esc(label)}</b>
+      ${r.counter_price != null ? ` · ${money(r.counter_price, c.item?.currency)}` : ""}
+      <span class="muted"> · review and edit before sending - nothing has been sent</span>
+      <div class="small muted" style="margin-top:4px"><b>Why:</b> ${esc(r.reasoning)}</div>
+      ${r.action === "accept" ? `<div class="small" style="margin-top:4px">To close the deal, click <b>Accept</b> (you can send this text with it).</div>` : ""}
+    </div>`;
+  }
+
+  function wireCompose(el) {
+    const body = $("#reply-body", el);
+    const offer = $("#reply-offer", el);
+    el.querySelectorAll(".chat-compose [data-act]").forEach((b) => (b.onclick = async () => {
+      const c = S.detail;
+      const act = b.dataset.act;
+      if (act === "draft") {
+        if (body.value.trim() && !confirm("Replace what you have written with an AI draft?")) return;
+        b.disabled = true;
+        S.draft = { convId: c.id, loading: true };
+        renderDraftInfo(el, c);
+        try {
+          const r = await api(`/api/chats/${c.id}/draft`, { method: "POST" });
+          S.draft = { convId: c.id, draft: r.draft };
+          body.value = r.draft.reply;
+          offer.value = r.draft.action === "counter" && r.draft.counter_price != null ? r.draft.counter_price : "";
+        } catch (err) {
+          S.draft = { convId: c.id, error: err.message };
+        }
+        b.disabled = false;
+        renderDraftInfo(el, c);
+        body.focus();
+      }
+      if (act === "send") {
+        const text = body.value.trim();
+        if (!text) return toast("Write a reply first");
+        const price = offer.value === "" ? null : Number(offer.value);
+        if (price != null && c.item?.min_price != null && price < c.item.min_price &&
+          !confirm(`Your counter price is below your minimum (${money(c.item.min_price, c.item.currency)}). Send anyway?`)) return;
+        b.disabled = true;
+        try {
+          await api(`/api/chats/${c.id}/messages`, {
+            method: "POST",
+            body: { body: text, offer: price, ai_drafted: S.draft?.convId === c.id && !!S.draft.draft },
+          });
+          body.value = ""; offer.value = ""; S.draft = null;
+          renderDraftInfo(el, c);
+          await loadThread(c.id, { keepCompose: true });
+          loadList();
+          toast("Reply sent");
+        } catch (err) { toast(err.message); }
+        b.disabled = false;
+      }
+      if (act === "accept") openAccept(c, body.value.trim());
+    }));
+  }
+
+  function openAccept(c, typed) {
+    const cur = c.item?.currency || "USD";
+    const draft = S.draft?.convId === c.id && S.draft.draft?.action === "accept" ? S.draft.draft : null;
+    const price = draft?.counter_price ?? c.latest_buyer_offer ?? c.item?.price ?? "";
+    const m = openModal(`
+      <h2>Accept offer</h2>
+      <p class="small muted">Marks this chat as agreed. ${esc(c.buyer_name)} sees the agreed price on their chat page.</p>
+      <label>Agreed price (${esc(cur)})</label>
+      <input id="acc-price" type="number" min="0" step="any" value="${esc(price)}" />
+      <p class="small muted" id="acc-floor">${c.item?.min_price != null ? `Your private minimum: ${money(c.item.min_price, cur)}` : ""}</p>
+      <label>Message to the buyer (optional, sent with the acceptance)</label>
+      <textarea id="acc-msg" rows="3" maxlength="5000">${esc(typed || "")}</textarea>
+      ${["listed", "draft"].includes(c.item?.status) ? `<label style="display:flex;gap:8px;align-items:center;color:var(--ink)">
+        <input type="checkbox" id="acc-reserve" checked style="width:auto" /> Mark the item as <b>reserved</b> in the store</label>` : ""}
+      <p><button class="primary" id="acc-go">Accept</button></p>`, { narrow: true });
+    $("#acc-go", m.el).onclick = async (e) => {
+      const body = {
+        price: $("#acc-price", m.el).value,
+        message: $("#acc-msg", m.el).value.trim(),
+        reserve: !!$("#acc-reserve", m.el)?.checked,
+        ai_drafted: !!draft && !!$("#acc-msg", m.el).value.trim(),
+      };
+      e.target.disabled = true;
+      try {
+        try {
+          await api(`/api/chats/${c.id}/accept`, { method: "POST", body });
+        } catch (err) {
+          if (err.status !== 409 || !confirm(err.message)) throw err;
+          await api(`/api/chats/${c.id}/accept`, { method: "POST", body: { ...body, override_min: true } });
+        }
+        m.close();
+        S.draft = null;
+        toast(body.reserve ? "Deal agreed - item marked reserved" : "Deal agreed");
+        const compose = $("#chat-thread .chat-compose", S.root);
+        if (compose && body.message) $("#reply-body", compose).value = "";
+        await loadThread(c.id, { keepCompose: true });
+        loadList();
+        SellApp.refresh();
+      } catch (err) { toast(err.message); e.target.disabled = false; }
+    };
+  }
+
+  // ------------------------------------------------------------ item editor panel
+  SellApp.editorPanels.push((modal, item) => {
+    const host = modal.el.querySelector("#feature-panels");
+    if (!host) return;
+    const panel = document.createElement("div");
+    panel.className = "panel negotiation-panel";
+    panel.innerHTML = `
+      <div class="toolbar" style="margin:0"><h3 style="margin:0">Negotiation (private)</h3>
+        <span class="small muted">Never shown to buyers. The AI reply assistant uses these.</span></div>
+      <div class="row">
+        <div style="flex:1"><label>Lowest price you accept (${esc(item.currency)})</label>
+          <input name="min_price" type="number" min="0" step="any" value="${item.min_price ?? ""}" placeholder="e.g. ${item.price != null ? Math.round(item.price * 0.85) : ""}" /></div>
+        <div style="flex:3"><label>Negotiation notes</label>
+          <input name="negotiation_notes" maxlength="1000" value="${esc(item.negotiation_notes || "")}" placeholder="e.g. pickup only, cash, can't ship" /></div>
+      </div>
+      <div class="toolbar" style="margin:10px 0 0">
+        <button class="primary" data-save>Save negotiation settings</button>
+        <span class="small muted" data-chats></span>
+      </div>`;
+    host.appendChild(panel);
+    $("[data-save]", panel).onclick = async () => {
+      const min = $('[name="min_price"]', panel).value;
+      if (min !== "" && item.price != null && Number(min) > item.price && !confirm("Your minimum is higher than the asking price. Save anyway?")) return;
+      try {
+        await api(`/api/items/${item.id}`, {
+          method: "PATCH",
+          body: { min_price: min, negotiation_notes: $('[name="negotiation_notes"]', panel).value.trim() },
+        });
+        toast("Negotiation settings saved");
+      } catch (err) { toast(err.message); }
+    };
+    api(`/api/chats?item_id=${item.id}`).then((list) => {
+      if (!list.length) return;
+      const unread = list.reduce((n, c) => n + c.seller_unread, 0);
+      const el = $("[data-chats]", panel);
+      el.innerHTML = `${list.length} chat${list.length === 1 ? "" : "s"} about this item${unread ? ` (${unread} unread)` : ""} · <a href="#">open Chats</a>`;
+      $("a", el).onclick = (e) => {
+        e.preventDefault();
+        modal.close();
+        S.selected = list[0].id;
+        document.querySelector('nav .tab[data-view="chats"]')?.click();
+      };
+    }).catch(() => {});
+  });
+})();

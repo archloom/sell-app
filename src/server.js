@@ -10,6 +10,8 @@ import {
   hydrateItem, hydrateRun, photosFor,
 } from "./db.js";
 import { startAgentRun, listingToItemFields, agentConfig } from "./agents.js";
+import { publicPostLimit, startChatFromInquiry } from "./chat.js";
+import { register as registerChat } from "./routes/chat.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -74,7 +76,7 @@ function cleanItemInput(body) {
   for (const k of ITEM_FIELDS) {
     if (!(k in body)) continue;
     let v = body[k];
-    if (["price", "price_low", "price_high", "sold_price"].includes(k)) {
+    if (["price", "price_low", "price_high", "sold_price", "min_price"].includes(k)) {
       v = v === "" || v == null ? null : Number(v);
       if (v != null && !Number.isFinite(v)) throw new Error(`${k} must be a number`);
     } else if (k === "keywords") {
@@ -116,18 +118,12 @@ app.get("/api/public/items/:id", (req, res) => {
   res.json({ ...row, photos: photosFor(row.id) });
 });
 
-app.post("/api/public/items/:id/inquiries", (req, res) => {
+app.post("/api/public/items/:id/inquiries", publicPostLimit, (req, res) => {
   const item = db.prepare("SELECT id FROM items WHERE id=? AND status IN ('listed','reserved')").get(req.params.id);
   if (!item) return res.status(404).json({ error: "Item not available" });
-  const { name, contact, message, offer } = req.body ?? {};
-  if (!name?.trim() || !contact?.trim() || !message?.trim()) {
-    return res.status(400).json({ error: "Name, contact and message are required" });
-  }
-  const offerNum = offer === "" || offer == null ? null : Number(offer);
-  db.prepare("INSERT INTO inquiries (item_id, name, contact, message, offer) VALUES (?, ?, ?, ?, ?)")
-    .run(item.id, name.trim().slice(0, 100), contact.trim().slice(0, 200), message.trim().slice(0, 3000),
-      Number.isFinite(offerNum) ? offerNum : null);
-  res.json({ ok: true });
+  // Saves the inquiry and opens a buyer chat; returns { chat_url } (see src/chat.js).
+  try { res.json({ ok: true, ...startChatFromInquiry(item.id, req.body ?? {}) }); }
+  catch (e) { res.status(e.status || 400).json({ error: e.message }); }
 });
 
 // ------------------------------------------------------------------ admin API
@@ -256,6 +252,8 @@ app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
   db.prepare("DELETE FROM inquiries WHERE id=?").run(req.params.id);
   res.json({ ok: true });
 });
+
+registerChat(app, { requireAdmin, wrap, getItem, updateItem });
 
 // ------------------------------------------------------------------ static
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));

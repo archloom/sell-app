@@ -51,7 +51,7 @@ async function openItem(id) {
               <div><label>Email or phone</label><input name="contact" required maxlength="200" /></div>
             </div>
             <label>Message</label>
-            <textarea name="message" required>Hi! Is this still available?</textarea>
+            <textarea name="message" required maxlength="3000">Hi! Is this still available?</textarea>
             <label>Your offer (optional)</label>
             <input name="offer" type="number" min="0" step="any" placeholder="${item.price ?? ""}" />
             <p><button class="primary" type="submit">Send</button></p>
@@ -65,8 +65,12 @@ async function openItem(id) {
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     try {
-      await api(`/api/public/items/${id}/inquiries`, { method: "POST", body: Object.fromEntries(new FormData(form)) });
-      form.outerHTML = `<p><b>Thanks! Your message was sent.</b> The seller will contact you soon.</p>`;
+      const r = await api(`/api/public/items/${id}/inquiries`, { method: "POST", body: Object.fromEntries(new FormData(form)) });
+      form.outerHTML = r.chat_url
+        ? `<p><b>Thanks! Your message was sent.</b> Follow the conversation and see the seller's replies here
+            (bookmark this private link, it is the only way back to your chat):</p>
+            <p><a class="btn primary" id="chat-link" href="${esc(r.chat_url)}">Open your chat ↗</a></p>`
+        : `<p><b>Thanks! Your message was sent.</b> The seller will contact you soon.</p>`;
     } catch (err) { toast(err.message); }
   };
 }
