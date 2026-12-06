@@ -21,7 +21,7 @@ export function register(app, ctx) {
       checks,
       ...stats,
       listed_at: item.listed_at,
-      stale: ["listed", "reserved"].includes(item.status) && stats.days_listed > PRICE_CHECK_DAYS,
+      stale: ["listed", "reserved"].includes(item.status) && stats.days_listed >= PRICE_CHECK_DAYS, // days_listed is whole days; same rule as staleItems()
       price_check_days: PRICE_CHECK_DAYS,
     });
   });
