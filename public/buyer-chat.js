@@ -34,7 +34,7 @@
       </div>` : `<p class="muted">${t("This item is no longer listed.")}</p>`;
     $("#chat-banner").innerHTML =
       c.status === "agreed" ? `<div class="chat-banner ok">${c.agreed_price != null
-        ? t("Deal agreed at <b>{price}</b>. Use this chat to arrange the handover.", { price: money(c.agreed_price, item?.currency) })
+        ? (info.whatsapp ? t("Deal agreed at <b>{price}</b>.", { price: money(c.agreed_price, item?.currency) }) : t("Deal agreed at <b>{price}</b>. Use this chat to arrange the handover.", { price: money(c.agreed_price, item?.currency) }))
         : t("Deal agreed. Use this chat to arrange the handover.")}</div>`
       : c.status === "closed" ? `<div class="chat-banner closed">${t("The seller has closed this conversation.")}</div>` : "";
     // How to pay: the seller's details arrive only once a price is agreed.
@@ -68,6 +68,38 @@
         : `${info.can_pay_online ? `<p><button type="button" class="primary" id="pay-online">${t("Pay {price} with Mercado Pago", { price: money(c.agreed_price, item?.currency) })}</button></p>` : ""}
            ${pays[0] ? `<p class="small muted">${t("Last attempt")}: ${esc(payLabel(pays[0].status))}</p>` : ""}`}
     </div>`;
+    // Pickup time: the buyer chooses one of the seller's times once the price is agreed.
+    if (c.status === "agreed" && (info.pickup || info.pickup_slots?.length)) $("#chat-banner").innerHTML += `<div class="pay-box">
+      <h3>📅 ${t("Pickup")}</h3>
+      ${info.pickup ? `<p>${t("You chose: <b>{slot}</b>", { slot: esc(info.pickup) })}</p>` : ""}
+      ${info.pickup_slots?.length ? `<form id="pickup-form" class="toolbar" style="margin:0">
+        <select name="slot" required><option value="">${t("Choose a time…")}</option>${info.pickup_slots.map((s) => `<option ${s === info.pickup ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
+        <button class="primary small" type="submit">${info.pickup ? t("Change time") : t("Confirm")}</button></form>` : ""}
+    </div>`;
+    // Receipt: once the seller marks it paid, or Mercado Pago confirms the payment.
+    if (info.paid_at || paid) {
+      const when = new Date(info.paid_at || String(paid.paid_at || paid.created_at).replace(" ", "T") + "Z");
+      $("#chat-banner").innerHTML += `<div class="pay-box receipt" id="receipt">
+        <h3>🧾 ${t("Proof of purchase")}</h3>
+        <dl>
+          <dt>${t("Order")}</dt><dd>#${Number(info.order_no)}</dd>
+          <dt>${t("Item")}</dt><dd>${esc(item?.title || "")}</dd>
+          <dt>${t("Buyer")}</dt><dd>${esc(c.buyer_name)}</dd>
+          <dt>${t("Amount paid")}</dt><dd><b>${money(paid ? paid.amount : c.agreed_price ?? item?.price, paid?.currency || item?.currency)}</b></dd>
+          <dt>${t("Date")}</dt><dd>${isNaN(when) ? "" : esc(when.toLocaleDateString(I18N.lang === "es" ? "es-MX" : undefined, { dateStyle: "long" }))}</dd>
+          ${info.pickup ? `<dt>${t("Pickup")}</dt><dd>${esc(info.pickup)}</dd>` : ""}
+        </dl>
+        <p class="no-print"><button type="button" class="small" id="print-receipt">${t("Print or save as PDF")}</button></p>
+      </div>`;
+    }
+    const printBtn = $("#print-receipt");
+    if (printBtn) printBtn.onclick = () => window.print();
+    const pickupForm = $("#pickup-form");
+    if (pickupForm) pickupForm.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api(`${base}/pickup`, { method: "POST", body: { slot: pickupForm.slot.value } }); toast(t("Saved")); info = null; poll(); }
+      catch (err) { toast(err.message); }
+    };
     const payBtn = $("#pay-online");
     if (payBtn) payBtn.onclick = async () => {
       payBtn.disabled = true;
@@ -84,7 +116,7 @@
   async function poll() {
     try {
       const data = await api(`${base}?after=${lastId}`);
-      const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online]);
+      const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online, d?.pickup, d?.paid_at, d?.pickup_slots]);
       const statusChanged = !info || info.conversation.status !== data.conversation.status || paySig(info) !== paySig(data);
       info = { ...data, messages: undefined, whatsapp: data.whatsapp, payment: data.payment ?? info?.payment ?? null };
       if (statusChanged || !$("#chat-item").innerHTML) renderHeader();

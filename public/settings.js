@@ -23,6 +23,17 @@ $("#pay-settings").onclick = async () => {
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="cash_ok" style="width:auto" ${s.cash_ok === "1" ? "checked" : ""} /> ${t("I also accept cash on pickup")}</label>
       <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" name="msi" style="width:auto" ${s.msi === "1" ? "checked" : ""} /> ${t("Tell buyers they can pay with Mercado Pago in months without interest")}</label>
       <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" name="show_offers" style="width:auto" ${s.show_offers === "1" ? "checked" : ""} /> ${t("Show the latest offers on each item (amount and date only)")}</label>
+      <h3>${t("Selling helpers")}</h3>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="auto_drop" style="width:auto" ${s.auto_drop === "1" ? "checked" : ""} /> ${t("Lower the price by itself when nobody makes an offer")}</label>
+      <div class="row">
+        <div><label>${t("After this many days without an offer")}</label><input name="drop_days" type="number" min="1" max="90" value="${esc(s.drop_days)}" /></div>
+        <div><label>${t("Lower it by (%)")}</label><input name="drop_pct" type="number" min="1" max="50" value="${esc(s.drop_pct)}" /></div>
+      </div>
+      <p class="small muted">${t("Never below the lowest price you accept for each item. Items without a lowest price are left alone.")}</p>
+      <label>${t("Discount for taking 2 or more items (%)")}</label>
+      <input name="bundle_pct" type="number" min="0" max="50" value="${esc(s.bundle_pct)}" placeholder="0" />
+      <label>${t("Pickup times the buyer can choose (one per line)")}</label>
+      <textarea name="pickup_slots" rows="3" maxlength="600" placeholder="${esc(t("e.g. Saturday 10:00–13:00"))}">${esc(s.pickup_slots)}</textarea>
       <label>${t("Note for the buyer (optional)")}</label>
       <textarea name="payment_notes" rows="2" maxlength="500" placeholder="${esc(t("e.g. Send the receipt in this chat"))}">${esc(s.payment_notes)}</textarea>
       <p><button class="primary" type="submit">${t("Save")}</button></p>
@@ -50,6 +61,7 @@ $("#pay-settings").onclick = async () => {
     body.cash_ok = e.target.cash_ok.checked;
     body.msi = e.target.msi.checked;
     body.show_offers = e.target.show_offers.checked;
+    body.auto_drop = e.target.auto_drop.checked;
     try { const saved = await api("/api/settings", { method: "PUT", body }); if (state.config) state.config.whatsapp = saved.whatsapp; toast(t("Saved")); m.close(); }
     catch (err) { toast(err.message); }
   };

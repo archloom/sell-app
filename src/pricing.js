@@ -18,7 +18,7 @@ import { assertBudget } from "./spend.js";
 export const PRICE_CHECK_DAYS = Math.max(1, Number(process.env.PRICE_CHECK_DAYS) || 7);
 export const AUTO_PRICE_CHECK = process.env.AUTO_PRICE_CHECK === "true";
 const AUTO_CHECKS_PER_DAY = 10; // safety cap: each check costs API money
-const PRICE_SOURCES = ["manual", "ai", "recheck"];
+const PRICE_SOURCES = ["manual", "ai", "recheck", "auto"];
 
 // ---------------------------------------------------------------- schema + backfill
 

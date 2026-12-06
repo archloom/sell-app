@@ -44,6 +44,8 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
       messages: messagesFor(conv.id, after).map(publicMessage),
       // How to pay: only for this buyer, and only after the seller agreed a price.
       payment: conv.status === "agreed" ? paymentInstructions() : null,
+      pickup: conv.pickup ?? null, paid_at: conv.paid_at ?? null, order_no: conv.id,
+      pickup_slots: conv.status === "agreed" ? getSettings().pickup_slots.split("\n").filter(Boolean) : [],
       whatsapp: getSettings().whatsapp, // when set, the conversation continues on WhatsApp
       // Online payment (Mercado Pago): the buyer's own attempts, and whether a pay button makes sense.
       payments: paymentsFor(conv.id).map(publicPayment),

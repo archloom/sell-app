@@ -196,3 +196,23 @@ body.wa-on .tab[data-view=inquiries] { display: none; }
   .gallery-main { aspect-ratio: 4 / 3; }
   header.top #search { max-width: none !important; flex-basis: 100%; }
 }
+
+/* ---- selling helpers */
+.old-price { color: var(--muted); font-weight: 400; font-size: .75em; }
+.checklist { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.checklist li { background: #f1f0ec; border-radius: 999px; padding: 4px 10px; font-size: 13px; }
+.item-video { width: 100%; max-height: 360px; margin-top: 8px; border-radius: var(--radius); background: #000; }
+.mini-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+#cart-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; background: #1d1d1f; color: #fff; border: 0;
+  border-radius: 999px; padding: 12px 20px; font-size: 15px; box-shadow: 0 6px 20px rgba(0,0,0,.25); white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
+.cart-list { list-style: none; padding: 0; margin: 0 0 12px; }
+.cart-list li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cart-list li span { flex: 1; overflow-wrap: anywhere; }
+.watch-row { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.watch-row.pending { background: #fff8ec; margin: 0 -10px; padding: 10px; border-radius: 8px; }
+.week h4 { margin: 14px 0 4px; } .week ul { margin: 0; padding-left: 18px; }
+@media print {
+  body.buyer-chat header, body.buyer-chat .chat-box, body.buyer-chat main > p, body.buyer-chat .pay-box:not(.receipt), body.buyer-chat #chat-banner > p, .no-print { display: none !important; }
+  body.buyer-chat .receipt { border: 1px solid #000; }
+}
+.badge.reduced { background: #fde8e8; color: #b42318; }

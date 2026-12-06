@@ -136,9 +136,24 @@ let listTimer;
 // ------------------------------------------------------------ quick add: photos only
 // One drop = one item (or one item per photo). No form: the autopilot does the rest.
 async function quickAdd(files) {
-  files = files.filter((f) => f.type.startsWith("image/")).slice(0, 12);
+  const sort = $("#quick-sort").checked;
+  files = files.filter((f) => f.type.startsWith("image/")).slice(0, sort ? 30 : 12);
   if (!files.length) return;
   const zone = $("#quick-drop");
+  if (sort) {
+    // One upload: the server asks the AI which photos belong together and makes one item per group.
+    zone.classList.add("busy");
+    const fd = new FormData();
+    files.forEach((f) => fd.append("photos", f));
+    try {
+      const r = await api("/api/items/bulk", { method: "POST", body: fd });
+      toast(r.items.length === 1 ? t("1 item added. The AI is working on it (1–3 minutes).")
+        : t("{n} items added. The AI is working on them (1–3 minutes).", { n: r.items.length }));
+    } catch (err) { toast(err.message); }
+    zone.classList.remove("busy");
+    $("input[type=file]", zone).value = "";
+    return refresh();
+  }
   const groups = $("#quick-split").checked ? files.map((f) => [f]) : [files];
   zone.classList.add("busy");
   let created = 0, problem = "";

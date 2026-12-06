@@ -314,3 +314,16 @@ Every attempt is tracked under **Payments** in the dashboard (checkout opened, p
 | `MP_SANDBOX` | `true` to send buyers to the sandbox checkout while testing with test credentials |
 
 The checkout sets `notification_url` to `/api/mp/webhook` on each payment, so no webhook has to be configured in Mercado Pago for it to work.
+
+## Selling helpers
+
+Set up in the dashboard under **Pagos** (payment settings) and the **Semana** tab:
+
+- **Automatic price drops**: after N days without an offer the price goes down by a percentage, never below the item's private minimum. Items without a minimum are left alone. Checked every 6 hours.
+- **"Avísame si baja"**: buyers leave a WhatsApp number or email on an item. When its price drops or it is available again, the **Semana** tab shows who to tell, with a ready WhatsApp message. The app does not send messages by itself.
+- **Shopping list**: buyers add several items and send one WhatsApp message; an optional discount applies for two or more items.
+- **Pickup times**: after a price is agreed the buyer picks one of your times on their order page.
+- **Paid mark and receipt**: mark an agreed offer as paid and the buyer's order page shows a printable proof of purchase.
+- **Several items at once**: tick "the AI sorts the photos by item" and drop up to 30 photos; the light model groups them and each group becomes an item.
+- **Condition checklist, video, sharing**: in the item editor.
+- **Weekly summary**: the **Semana** tab, with a button to send it to your own WhatsApp.

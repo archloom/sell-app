@@ -31,6 +31,9 @@ const PUBLIC_ROUTES = new Set([
   "POST /api/public/chats/:token/pay",
   "GET /pago", // return page from Mercado Pago: status is re-read from their API
   "GET /", "GET /index.html", // the store page, with link-preview tags
+  "GET /api/public/store", // WhatsApp number and bundle discount for the shopping list
+  "POST /api/public/items/:id/watch", // "tell me if the price drops"
+  "POST /api/public/chats/:token/pickup", // buyer picks a pickup time after the deal
   "POST /api/mp/webhook", // Mercado Pago notification: only a hint, verified against their API
   "GET /admin",
 ]);

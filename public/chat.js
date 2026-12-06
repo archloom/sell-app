@@ -76,6 +76,7 @@
           ${c.seller_unread ? `<span class="badge sold">${t("{n} new", { n: c.seller_unread })}</span>` : ""}
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
           ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
+          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}${c.pickup ? `<span class="badge">📅 ${esc(c.pickup)}</span>` : ""}
           <span class="spacer"></span><span class="muted small">${esc(fmtTime(c.last_message_at))}</span>
         </div>
         <div class="small chat-row-item">${esc(c.item_title || t("Untitled item"))} · ${money(c.item_price, c.currency)}</div>
@@ -117,7 +118,10 @@
           <b>${esc(c.buyer_name)}</b> · <a href="${esc(contactHref(c.buyer_contact))}">${esc(c.buyer_contact)}</a>
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
           ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
+          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}${c.pickup ? `<span class="badge">📅 ${esc(c.pickup)}</span>` : ""}
           ${c.status === "agreed" ? `<b class="small">${t("Agreed at {price}", { price: money(c.agreed_price, cur) })}</b>` : ""}
+          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}
+          ${c.pickup ? `<div class="small">📅 ${t("Pickup")}: <b>${esc(c.pickup)}</b></div>` : ""}
           <div class="small">
             <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || t("Untitled item"))}</a>
             · ${t("asking {price}", { price: money(c.item?.price, cur) })}
@@ -129,6 +133,7 @@
           ${waNumber(c.buyer_contact) ? `<button class="small primary" data-act="whatsapp">${t("WhatsApp")}</button>` : ""}
           <button class="ghost small" data-act="copy-link" title="${t("Copy the buyer's private chat link")}">${state.config?.whatsapp ? t("Copy order link") : t("Copy buyer link")}</button>
           ${c.status === "closed" ? `<button class="small" data-act="reopen">${t("Reopen")}</button>` : `<button class="small" data-act="close">${state.config?.whatsapp ? t("Close offer") : t("Close chat")}</button>`}
+          ${c.status === "agreed" ? `<button class="small ${c.paid_at ? "" : "primary"}" data-act="${c.paid_at ? "unpaid" : "paid"}">${c.paid_at ? t("Undo paid") : t("Mark as paid")}</button>` : ""}
           ${c.status === "agreed" ? `<button class="small" data-act="reopen">${t("Undo deal")}</button>` : ""}
           <button class="ghost small danger" data-act="delete">${t("Delete")}</button>
         </div>
@@ -192,6 +197,11 @@
         ];
         window.open(`https://wa.me/${waNumber(c.buyer_contact)}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
         return;
+      }
+      if (act === "paid" || act === "unpaid") {
+        await api(`/api/chats/${c.id}/paid`, { method: "POST", body: { paid: act === "paid" } });
+        toast(act === "paid" ? t("Marked as paid. The buyer sees a receipt on their order page.") : t("Saved"));
+        return loadThread(c.id);
       }
       if (act === "copy-link") {
         await navigator.clipboard.writeText(location.origin + c.chat_url);

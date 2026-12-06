@@ -22,6 +22,7 @@ import { register as registerChat } from "./routes/chat.js";
 import { trackItemUpdate } from "./pricing.js";
 import { register as registerPricing } from "./routes/pricing.js";
 import { applySecurity, checkDeployConfig } from "./security.js";
+import { register as registerExtras, publicExtras, noteItemChange, cleanChecklist } from "./extras.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -137,6 +138,8 @@ function cleanItemInput(body, current = null) {
     } else if (k === "currency") {
       v = String(v ?? "").trim().toUpperCase() || agentConfig.currency;
       if (!/^[A-Z]{3}$/.test(v)) throw new Error("currency must be a 3-letter code like USD");
+    } else if (k === "checklist") {
+      v = cleanChecklist(v);
     } else if (k === "keywords") {
       v = JSON.stringify(Array.isArray(v) ? v : String(v || "").split(",").map((s) => s.trim()).filter(Boolean));
     } else if (k === "status" && !STATUSES.includes(v)) {
@@ -157,6 +160,7 @@ function updateItem(id, fields, source = "manual") {
   trackItemUpdate(id, fields, source); // price history + listed_at (src/pricing.js)
   const keys = Object.keys(fields);
   if (!keys.length) return;
+  noteItemChange(db.prepare("SELECT id, price, status FROM items WHERE id=?").get(id), fields); // people waiting for a lower price
   db.prepare(`UPDATE items SET ${keys.map((k) => `${k}=@${k}`).join(", ")}, updated_at=datetime('now') WHERE id=@id`)
     .run({ ...fields, id });
 }
@@ -169,7 +173,7 @@ const PUBLIC_COLS = "id, title, description, category, brand, model, condition, 
 
 app.get("/api/public/items", (req, res) => {
   const rows = db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE status IN ('listed','reserved') ORDER BY updated_at DESC`).all();
-  res.json(rows.map((r) => ({ ...r, photos: photosFor(r.id) })));
+  res.json(rows.map((r) => ({ ...r, photos: photosFor(r.id), old_price: publicExtras(r.id).old_price })));
 });
 
 app.get("/api/public/items/:id", (req, res) => {
@@ -179,7 +183,7 @@ app.get("/api/public/items/:id", (req, res) => {
   const offers = getSettings().show_offers === "1" ? db.prepare(`SELECT m.offer AS amount, m.created_at FROM messages m
     JOIN conversations c ON c.id=m.conversation_id WHERE c.item_id=? AND m.sender='buyer' AND m.offer IS NOT NULL
     ORDER BY m.id DESC LIMIT 5`).all(row.id) : [];
-  res.json({ ...row, photos: photosFor(row.id), offers, payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
+  res.json({ ...row, photos: photosFor(row.id), ...publicExtras(row.id), offers, payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
 });
 
 // Interest tracking without asking the buyer for anything: how many people opened the item
@@ -271,6 +275,8 @@ app.patch("/api/items/:id", requireAdmin, (req, res) => {
 
 app.delete("/api/items/:id", requireAdmin, (req, res) => {
   for (const p of photosFor(req.params.id)) fs.rmSync(path.join(UPLOAD_DIR, p.filename), { force: true });
+  const video = db.prepare("SELECT video FROM items WHERE id=?").get(req.params.id)?.video;
+  if (video) fs.rmSync(path.join(UPLOAD_DIR, path.basename(video)), { force: true });
   db.prepare("DELETE FROM items WHERE id=?").run(req.params.id);
   res.json({ ok: true });
 });
@@ -319,7 +325,7 @@ app.post("/api/photos/:id/cover", requireAdmin, (req, res) => {
 
 // ---- AI agents
 // AI budget: refuse to start new AI work once AI_BUDGET_USD is spent (see src/spend.js).
-const AI_ROUTES = [/^\/api\/items\/\d+\/(ai|marketplaces\/generate|price-check)$/, /^\/api\/chats\/\d+\/draft$/];
+const AI_ROUTES = [/^\/api\/items\/\d+\/(ai|marketplaces\/generate|price-check)$/, /^\/api\/items\/bulk$/, /^\/api\/chats\/\d+\/draft$/];
 app.use((req, res, next) => {
   if (req.method !== "POST" || !AI_ROUTES.some((r) => r.test(req.path))) return next();
   try { assertBudget(); next(); } catch (err) { res.status(err.status || 402).json({ error: err.message }); }
@@ -359,6 +365,8 @@ runHooks.done = (run, listing) => {
   const quick = Number(listing.quick_sale_price);
   const floorStale = current.min_price != null && price != null && current.min_price > price;
   if ((isEmpty(current.min_price) || floorStale) && quick > 0 && price != null && quick <= price) fields.min_price = quick;
+  // Condition checklist from the photos, unless the seller already filled it in.
+  if (listing.checklist && (replace || current.checklist === "{}" || !current.checklist)) fields.checklist = cleanChecklist(listing.checklist);
   updateItem(run.item_id, fields, "ai");
   db.prepare("UPDATE agent_runs SET applied=1 WHERE id=?").run(run.id);
   const item = getItem(run.item_id);
@@ -414,6 +422,7 @@ registerChat(app, { requireAdmin, wrap, getItem, updateItem });
 registerSettings(app, { requireAdmin });
 registerPayments(app, { requireAdmin, wrap, getItem, updateItem });
 registerPricing(app, { requireAdmin, wrap, getItem, updateItem });
+registerExtras(app, { requireAdmin, wrap, getItem, updateItem, processPhotos, savePhotos, currency: agentConfig.currency });
 
 // ------------------------------------------------------------------ static
 registerI18n(app);

@@ -231,6 +231,12 @@ const ListingSchema = z.object({
   })).describe("3-5 likely buyer questions with ready answers"),
   shipping_note: z.string().describe("One line: rough size/weight class and whether shipping is practical or pickup is better"),
   social_caption: z.string().describe("One or two lines to share the item on WhatsApp/Instagram/Facebook, with the price"),
+  checklist: z.object({
+    works: z.enum(["yes", "no", "unknown"]).describe("Does it work? yes/no only when the seller said so or the photos prove it"),
+    original_box: z.enum(["yes", "no", "unknown"]).describe("yes only when the box is visible or stated"),
+    accessories: z.enum(["yes", "no", "unknown"]).describe("Are the usual accessories all there? unknown unless visible or stated"),
+    cosmetic: z.enum(["none", "light", "visible", "unknown"]).describe("Cosmetic wear seen in the photos"),
+  }).optional().describe("Condition checklist; use unknown whenever it is not visible or stated"),
 });
 
 const LISTING_SYSTEM = `You write listings for a private person selling their own used items on online marketplaces.

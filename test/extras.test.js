@@ -23,7 +23,7 @@ test("bank details are private until a price is agreed", async () => {
 
   const item = await listedItem();
   const pub = (await api(server, `/api/public/items/${item.id}`)).body;
-  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "", msi: true, pay_url: "" });
+  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "", msi: true, pay_url: "", bundle_pct: 0 });
   assert.ok(!JSON.stringify(pub).includes("012180001234567890"), "the store page never shows the account");
 
   const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "luis@example.com", message: "Hola", offer: 450 } });
