@@ -187,6 +187,27 @@ test("a refusal from the listing agent also fails the run", async () => {
   assert.equal(run.error, "Listing agent declined: no reason given");
 });
 
+test("a listing refusal with partial text is reported as a refusal, not a JSON error", async () => {
+  const item = await createItem(server, cookie, { seller_notes: "something" });
+  handler = (body) => isResearchRequest(body)
+    ? researchDone()
+    : fakeMessage({ content: [{ type: "text", text: '{"title": "Half a lis' }], stop_reason: "refusal",
+        stop_details: { type: "refusal", explanation: "Declined." } });
+  const run = await waitRun(await startRun(item.id));
+  assert.equal(run.status, "failed");
+  assert.equal(run.error, "Listing agent declined: Declined.");
+});
+
+test("a listing cut off by max_tokens fails with a readable error", async () => {
+  const item = await createItem(server, cookie, { seller_notes: "something" });
+  handler = (body) => isResearchRequest(body)
+    ? researchDone()
+    : fakeMessage({ content: [{ type: "text", text: '{"title": "Half' }], stop_reason: "max_tokens" });
+  const run = await waitRun(await startRun(item.id));
+  assert.equal(run.status, "failed");
+  assert.match(run.error, /^Listing agent returned no valid listing \(stop_reason: max_tokens\)/);
+});
+
 test("a 401 from the API gives the credentials error", async () => {
   const item = await createItem(server, cookie, { seller_notes: "something" });
   handler = () => ({ status: 401, body: { type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } } });

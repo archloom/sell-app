@@ -220,10 +220,13 @@ Rules:
 
 async function runListing(item, extraNotes, research) {
   const images = imageBlocks(item.id);
-  const response = await client().messages.parse({
+  // messages.create + parse after the stop_reason check: a refusal (or a max_tokens cut) can come
+  // with partial text that does not match the schema, and messages.parse would throw on it first.
+  const format = zodOutputFormat(ListingSchema);
+  const response = await client().messages.create({
     model: MODEL,
     max_tokens: 16000,
-    output_config: { effort: "medium", format: zodOutputFormat(ListingSchema) },
+    output_config: { effort: "medium", format },
     system: LISTING_SYSTEM,
     messages: [
       {
@@ -250,11 +253,15 @@ Create the listing.`,
   if (response.stop_reason === "refusal") {
     throw new Error(`Listing agent declined: ${response.stop_details?.explanation ?? "no reason given"}`);
   }
-  if (!response.parsed_output) {
-    throw new Error(`Listing agent returned no valid listing (stop_reason: ${response.stop_reason})`);
+  const text = response.content.find((b) => b.type === "text")?.text;
+  if (!text) throw new Error(`Listing agent returned no valid listing (stop_reason: ${response.stop_reason})`);
+  let listing;
+  try { listing = format.parse(text); }
+  catch (err) {
+    throw new Error(`Listing agent returned no valid listing (stop_reason: ${response.stop_reason}): ${err.message}`);
   }
   return {
-    listing: response.parsed_output,
+    listing,
     usage: { input_tokens: response.usage.input_tokens, output_tokens: response.usage.output_tokens },
   };
 }
