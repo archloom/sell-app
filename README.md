@@ -132,6 +132,24 @@ test/                 node:test suite with a fake Claude server (npm test)
 data/                 Database and uploaded photos (created at first run, git-ignored)
 ```
 
+## Checking the AI with real Claude
+
+The automated tests use a fake Claude server, so they can't judge the quality of real AI output. Once your
+`ANTHROPIC_API_KEY` is in `.env`, run:
+
+```bash
+npm run ai-check            # shows what it will do and the estimated cost
+npm run ai-check -- --yes   # runs on 2 sample items (about US$1-3)
+npm run ai-check -- --yes --photos ./my-photos   # one item per photo of your own
+```
+
+It starts the app on a temporary database (your real data is untouched) and runs every AI feature: listing
+research, marketplace versions, three buyer-chat scenarios (a lowball offer, a prompt-injection attempt, and a
+Spanish-speaking buyer) and a price re-check. It prints PASS / WARN / FAIL checks: prices inside the
+market range, comparable URLs that really came from web searches, title limits, minimum price never revealed or
+undercut, reply language. It also writes `ai-check-report.md` with every generated text so you can judge
+quality yourself. Add `--keep` to keep the test database and browse it in the dashboard.
+
 ## Testing
 
 ```bash
