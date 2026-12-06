@@ -71,7 +71,9 @@
     // Pickup time: the buyer chooses one of the seller's times once the price is agreed.
     if (c.status === "agreed" && (info.pickup || info.pickup_slots?.length)) $("#chat-banner").innerHTML += `<div class="pay-box">
       <h3>📅 ${t("Pickup")}</h3>
-      ${info.pickup ? `<p>${t("You chose: <b>{slot}</b>", { slot: esc(info.pickup) })}</p>` : ""}
+      ${info.pickup ? `<p>${t("You chose: <b>{slot}</b>", { slot: esc(info.pickup) })}
+        <span class="badge ${info.pickup_ok ? "ready" : "ai"}">${info.pickup_ok ? `✓ ${t("Confirmed by the seller")}` : t("Waiting for the seller to confirm")}</span></p>` : ""}
+      ${!info.pickup && info.pickup_slots?.length ? `<p class="small muted">${t("Choose a time. It is final once the seller confirms it.")}</p>` : ""}
       ${info.pickup_slots?.length ? `<form id="pickup-form" class="toolbar" style="margin:0">
         <select name="slot" required><option value="">${t("Choose a time…")}</option>${info.pickup_slots.map((s) => `<option ${s === info.pickup ? "selected" : ""}>${esc(s)}</option>`).join("")}</select>
         <button class="primary small" type="submit">${info.pickup ? t("Change time") : t("Confirm")}</button></form>` : ""}
@@ -87,7 +89,7 @@
           <dt>${t("Buyer")}</dt><dd>${esc(c.buyer_name)}</dd>
           <dt>${t("Amount paid")}</dt><dd><b>${money(paid ? paid.amount : c.agreed_price ?? item?.price, paid?.currency || item?.currency)}</b></dd>
           <dt>${t("Date")}</dt><dd>${isNaN(when) ? "" : esc(when.toLocaleDateString(I18N.lang === "es" ? "es-MX" : undefined, { dateStyle: "long" }))}</dd>
-          ${info.pickup ? `<dt>${t("Pickup")}</dt><dd>${esc(info.pickup)}</dd>` : ""}
+          ${info.pickup ? `<dt>${t("Pickup")}</dt><dd>${esc(info.pickup)}${info.pickup_ok ? "" : ` (${t("to confirm")})`}</dd>` : ""}
         </dl>
         <p class="no-print"><button type="button" class="small" id="print-receipt">${t("Print or save as PDF")}</button></p>
       </div>`;
@@ -116,7 +118,7 @@
   async function poll() {
     try {
       const data = await api(`${base}?after=${lastId}`);
-      const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online, d?.pickup, d?.paid_at, d?.pickup_slots]);
+      const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online, d?.pickup, d?.pickup_ok, d?.paid_at, d?.pickup_slots]);
       const statusChanged = !info || info.conversation.status !== data.conversation.status || paySig(info) !== paySig(data);
       info = { ...data, messages: undefined, whatsapp: data.whatsapp, payment: data.payment ?? info?.payment ?? null };
       if (statusChanged || !$("#chat-item").innerHTML) renderHeader();

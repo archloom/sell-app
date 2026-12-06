@@ -223,5 +223,18 @@
  "No price to lower right now": "No hay precios que bajar por ahora",
  "Add at least one photo": "Agrega al menos una foto",
  "Change time": "Cambiar",
- "Deal agreed at <b>{price}</b>.": "Trato cerrado en <b>{price}</b>."
+ "Deal agreed at <b>{price}</b>.": "Trato cerrado en <b>{price}</b>.",
+ "Confirmed": "Confirmada",
+ "Waiting for your confirmation": "Falta tu confirmación",
+ "Confirm pickup": "Confirmar entrega",
+ "Ask for another time": "Pedir otro horario",
+ "to confirm": "por confirmar",
+ "Hi {name}! Pickup confirmed: {slot}.": "¡Hola {name}! Entrega confirmada: {slot}.",
+ "Hi {name}! I can't make {slot}. Please choose another pickup time here:": "¡Hola {name}! No puedo en {slot}. Por favor elige otro horario de entrega aquí:",
+ "Pickup confirmed": "Entrega confirmada",
+ "The buyer will choose another time": "El comprador elegirá otro horario",
+ "Confirmed by the seller": "Confirmada por el vendedor",
+ "Waiting for the seller to confirm": "Pendiente de que el vendedor confirme",
+ "Choose a time. It is final once the seller confirms it.": "Elige un horario. Queda firme cuando el vendedor lo confirme.",
+ "The buyer has not chosen a pickup time yet": "El comprador aún no elige un horario de entrega"
 }

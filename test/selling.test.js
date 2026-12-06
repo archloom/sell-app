@@ -175,3 +175,32 @@ test("the store only gets the WhatsApp number and the bundle discount", async ()
   await api(server, "/api/settings", { method: "PUT", cookie, body: { bundle_pct: 10, whatsapp: "5213312345678", bank_clabe: "012180001234567897" } });
   assert.deepEqual((await api(server, "/api/public/store")).body, { wa: "5213312345678", pct: 10 });
 });
+
+test("a pickup time is only a request until the seller confirms it", async () => {
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { pickup_slots: "Sábado 10:00\nDomingo 17:00" } });
+  const item = await listedItem();
+  const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Eva", contact: "3311112222", message: "Hola", offer: 900 } });
+  const token = inq.body.chat_url.split("/").pop();
+  const conv = (await api(server, "/api/chats", { cookie })).body.find((c) => c.item_id === item.id);
+  await api(server, `/api/chats/${conv.id}/accept`, { method: "POST", cookie, body: { price: 900 } });
+  const chat = async () => (await api(server, `/api/public/chats/${token}`)).body;
+
+  assert.equal((await api(server, `/api/chats/${conv.id}/pickup`, { method: "POST", cookie, body: {} })).status, 400, "nothing to confirm yet");
+  await api(server, `/api/public/chats/${token}/pickup`, { method: "POST", body: { slot: "Sábado 10:00" } });
+  assert.equal((await chat()).pickup_ok, false);
+  assert.equal((await api(server, `/api/chats/${conv.id}/pickup`, { method: "POST", body: {} })).status, 401, "only the seller confirms");
+  assert.equal((await api(server, `/api/public/chats/${token}/pickup`, { method: "POST", body: { slot: "Sábado 10:00", confirm: true, pickup_ok: 1 } })).body.pickup_ok, false, "the buyer cannot confirm it");
+
+  await api(server, `/api/chats/${conv.id}/pickup`, { method: "POST", cookie, body: {} });
+  assert.equal((await chat()).pickup_ok, true);
+  assert.equal((await api(server, "/api/chats", { cookie })).body.find((c) => c.id === conv.id).pickup_ok, 1);
+  await api(server, `/api/public/chats/${token}/pickup`, { method: "POST", body: { slot: "Sábado 10:00" } });
+  assert.equal((await chat()).pickup_ok, true, "choosing the same time again keeps the confirmation");
+  await api(server, `/api/public/chats/${token}/pickup`, { method: "POST", body: { slot: "Domingo 17:00" } });
+  assert.equal((await chat()).pickup_ok, false, "a changed time needs a new confirmation");
+
+  await api(server, `/api/chats/${conv.id}/pickup`, { method: "POST", cookie, body: { confirm: false } });
+  const after = await chat();
+  assert.equal(after.pickup, null, "turned down: the buyer picks again");
+  assert.equal(after.pickup_ok, false);
+});

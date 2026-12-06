@@ -23,6 +23,7 @@ addColumn("items", "video", "TEXT");
 addColumn("items", "checklist", "TEXT NOT NULL DEFAULT '{}'");
 addColumn("conversations", "pickup", "TEXT");
 addColumn("conversations", "paid_at", "TEXT");
+addColumn("conversations", "pickup_ok", "INTEGER NOT NULL DEFAULT 0"); // 1 = the seller confirmed the pickup time
 db.exec(`CREATE TABLE IF NOT EXISTS watchers (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   item_id    INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -240,8 +241,20 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem, process
     if (conv.status !== "agreed") return res.status(400).json({ error: "You can choose a pickup time once the seller accepts" });
     const slot = String(req.body?.slot ?? "").trim();
     if (!pickupSlots().includes(slot)) return res.status(400).json({ error: "Choose one of the pickup times" });
-    db.prepare("UPDATE conversations SET pickup=?, seller_unread=seller_unread+1 WHERE id=?").run(slot, conv.id);
-    res.json({ ok: true, pickup: slot });
+    if (slot === conv.pickup) return res.json({ ok: true, pickup: slot, pickup_ok: !!conv.pickup_ok });
+    // A new or changed time needs the seller's confirmation again.
+    db.prepare("UPDATE conversations SET pickup=?, pickup_ok=0, seller_unread=seller_unread+1 WHERE id=?").run(slot, conv.id);
+    res.json({ ok: true, pickup: slot, pickup_ok: false });
+  });
+
+  // ---- the seller confirms the pickup time, or turns it down so the buyer picks another
+  app.post("/api/chats/:id/pickup", requireAdmin, (req, res) => {
+    const conv = db.prepare("SELECT id, pickup FROM conversations WHERE id=?").get(req.params.id);
+    if (!conv) return res.status(404).json({ error: "Conversation not found" });
+    if (!conv.pickup) return res.status(400).json({ error: "The buyer has not chosen a pickup time yet" });
+    if (req.body?.confirm === false) db.prepare("UPDATE conversations SET pickup=NULL, pickup_ok=0 WHERE id=?").run(conv.id);
+    else db.prepare("UPDATE conversations SET pickup_ok=1 WHERE id=?").run(conv.id);
+    res.json({ ok: true, confirmed: req.body?.confirm !== false });
   });
 
   // ---- paid mark (seller)

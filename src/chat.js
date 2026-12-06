@@ -194,7 +194,7 @@ export function latestOffer(convId, sender = "buyer") {
 
 export function listConversations({ itemId } = {}) {
   return db.prepare(`
-    SELECT c.id, c.item_id, c.buyer_name, c.buyer_contact, c.status, c.agreed_price, c.seller_unread, c.pickup, c.paid_at,
+    SELECT c.id, c.item_id, c.buyer_name, c.buyer_contact, c.status, c.agreed_price, c.seller_unread, c.pickup, c.pickup_ok, c.paid_at,
       c.created_at, c.last_message_at, i.title AS item_title, i.price AS item_price, i.currency, i.status AS item_status,
       (SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_body,
       (SELECT sender FROM messages m WHERE m.conversation_id=c.id ORDER BY id DESC LIMIT 1) AS last_sender,

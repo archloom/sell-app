@@ -76,7 +76,7 @@
           ${c.seller_unread ? `<span class="badge sold">${t("{n} new", { n: c.seller_unread })}</span>` : ""}
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
           ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
-          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}${c.pickup ? `<span class="badge">📅 ${esc(c.pickup)}</span>` : ""}
+          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}${c.pickup ? `<span class="badge ${c.pickup_ok ? "" : "ai"}">📅 ${esc(c.pickup)}${c.pickup_ok ? " ✓" : ` · ${t("to confirm")}`}</span>` : ""}
           <span class="spacer"></span><span class="muted small">${esc(fmtTime(c.last_message_at))}</span>
         </div>
         <div class="small chat-row-item">${esc(c.item_title || t("Untitled item"))} · ${money(c.item_price, c.currency)}</div>
@@ -118,10 +118,13 @@
           <b>${esc(c.buyer_name)}</b> · <a href="${esc(contactHref(c.buyer_contact))}">${esc(c.buyer_contact)}</a>
           <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
           ${c.payment_status ? `<span class="badge ${c.payment_status === "approved" ? "ready" : "ai"}">${esc(payLabel(c.payment_status))}</span>` : ""}
-          ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}${c.pickup ? `<span class="badge">📅 ${esc(c.pickup)}</span>` : ""}
           ${c.status === "agreed" ? `<b class="small">${t("Agreed at {price}", { price: money(c.agreed_price, cur) })}</b>` : ""}
           ${c.paid_at ? `<span class="badge ready">${t("Paid")}</span>` : ""}
-          ${c.pickup ? `<div class="small">📅 ${t("Pickup")}: <b>${esc(c.pickup)}</b></div>` : ""}
+          ${c.pickup ? `<div class="small pickup-line">📅 ${t("Pickup")}: <b>${esc(c.pickup)}</b>
+            ${c.pickup_ok ? `<span class="badge ready">${t("Confirmed")}</span>`
+              : `<span class="badge ai">${t("Waiting for your confirmation")}</span>
+                 <button class="small primary" data-act="pickup-yes">${t("Confirm pickup")}</button>
+                 <button class="small" data-act="pickup-no">${t("Ask for another time")}</button>`}</div>` : ""}
           <div class="small">
             <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || t("Untitled item"))}</a>
             · ${t("asking {price}", { price: money(c.item?.price, cur) })}
@@ -197,6 +200,19 @@
         ];
         window.open(`https://wa.me/${waNumber(c.buyer_contact)}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
         return;
+      }
+      if (act === "pickup-yes" || act === "pickup-no") {
+        const yes = act === "pickup-yes";
+        await api(`/api/chats/${c.id}/pickup`, { method: "POST", body: { confirm: yes } });
+        // Tell the buyer on WhatsApp: the app does not send messages by itself.
+        if (waNumber(c.buyer_contact)) {
+          const msg = yes ? t("Hi {name}! Pickup confirmed: {slot}.", { name: c.buyer_name, slot: c.pickup })
+            : t("Hi {name}! I can't make {slot}. Please choose another pickup time here:", { name: c.buyer_name, slot: c.pickup });
+          window.open(`https://wa.me/${waNumber(c.buyer_contact)}?text=${encodeURIComponent(`${msg}\n${location.origin}${c.chat_url}`)}`, "_blank", "noopener");
+        }
+        toast(yes ? t("Pickup confirmed") : t("The buyer will choose another time"));
+        loadList();
+        return loadThread(c.id);
       }
       if (act === "paid" || act === "unpaid") {
         await api(`/api/chats/${c.id}/paid`, { method: "POST", body: { paid: act === "paid" } });
