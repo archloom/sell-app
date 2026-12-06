@@ -94,3 +94,20 @@ test("interest is counted once per visitor: views and WhatsApp taps show on the 
   assert.deepEqual([mine.views, mine.wa_clicks], [1, 1]);
   assert.equal((await api(server, `/api/public/items/${item.id}`)).body.views, undefined);
 });
+
+test("the item page shows the latest offers: amount and date, never the buyer", async () => {
+  const item = await listedItem();
+  for (const [name, offer] of [["Zoe Secret", 300], ["Max Hidden", 420]]) {
+    await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name, contact: `${offer}@example.com`, message: "Hola", offer } });
+  }
+  await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "No Offer", contact: "n@example.com", message: "Hola" } });
+  const pub = (await api(server, `/api/public/items/${item.id}`)).body;
+  assert.deepEqual(pub.offers.map((o) => o.amount), [420, 300]);
+  assert.deepEqual(Object.keys(pub.offers[0]).sort(), ["amount", "created_at"]);
+  assert.ok(!/Secret|Hidden|example\.com/.test(JSON.stringify(pub)));
+  await api(server, `/api/public/items/${item.id}/interest?kind=buy`, { method: "POST" });
+  assert.equal((await api(server, "/api/items", { cookie })).body.find((i) => i.id === item.id).buy_clicks, 1);
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { show_offers: false } });
+  assert.deepEqual((await api(server, `/api/public/items/${item.id}`)).body.offers, []);
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { show_offers: true } });
+});

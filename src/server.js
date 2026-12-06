@@ -175,16 +175,21 @@ app.get("/api/public/items", (req, res) => {
 app.get("/api/public/items/:id", (req, res) => {
   const row = db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE id=? AND status IN ('listed','reserved','sold')`).get(req.params.id);
   if (!row) return res.status(404).json({ error: "Not found" });
-  res.json({ ...row, photos: photosFor(row.id), payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
+  // Latest offers from buyers: only the amount and when, never who.
+  const offers = getSettings().show_offers === "1" ? db.prepare(`SELECT m.offer AS amount, m.created_at FROM messages m
+    JOIN conversations c ON c.id=m.conversation_id WHERE c.item_id=? AND m.sender='buyer' AND m.offer IS NOT NULL
+    ORDER BY m.id DESC LIMIT 5`).all(row.id) : [];
+  res.json({ ...row, photos: photosFor(row.id), offers, payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
 });
 
 // Interest tracking without asking the buyer for anything: how many people opened the item
 // and how many tapped the WhatsApp button. One count per visitor and item every 30 minutes.
 addColumn("items", "views", "INTEGER NOT NULL DEFAULT 0");
 addColumn("items", "wa_clicks", "INTEGER NOT NULL DEFAULT 0");
+addColumn("items", "buy_clicks", "INTEGER NOT NULL DEFAULT 0");
 const seenInterest = new Map();
 app.post("/api/public/items/:id/interest", (req, res) => {
-  const col = { view: "views", whatsapp: "wa_clicks" }[req.body?.kind ?? req.query.kind];
+  const col = { view: "views", whatsapp: "wa_clicks", buy: "buy_clicks" }[req.body?.kind ?? req.query.kind];
   const id = Number(req.params.id);
   if (!col || !Number.isInteger(id)) return res.status(400).json({ error: "Not found" });
   const key = `${req.ip}|${id}|${col}`, now = Date.now();

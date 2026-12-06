@@ -13,12 +13,13 @@ const FIELDS = {
   payment_link: 300,  // optional payment link (e.g. a Mercado Pago link)
   cash_ok: 5,         // "1" = cash on pickup accepted
   msi: 5,             // "1" = tell buyers they can pay with Mercado Pago in months without interest
+  show_offers: 5,     // "1" = show the latest offers (amount and date) on the item page
   whatsapp: 20,       // seller's WhatsApp number with country code, digits only (e.g. 5215512345678)
 };
 
 export function getSettings() {
   const rows = Object.fromEntries(db.prepare("SELECT key, value FROM settings").all().map((r) => [r.key, r.value]));
-  return Object.fromEntries(Object.keys(FIELDS).map((k) => [k, rows[k] ?? (k === "cash_ok" || k === "msi" ? "1" : "")]));
+  return Object.fromEntries(Object.keys(FIELDS).map((k) => [k, rows[k] ?? (["cash_ok", "msi", "show_offers"].includes(k) ? "1" : "")]));
 }
 
 export function saveSettings(body) {
@@ -28,7 +29,7 @@ export function saveSettings(body) {
   for (const [k, max] of Object.entries(FIELDS)) {
     if (body?.[k] === undefined) continue;
     let v = String(body[k] ?? "").trim().slice(0, max);
-    if (k === "cash_ok" || k === "msi") v = body[k] === true || body[k] === "1" || body[k] === "true" || body[k] === "on" ? "1" : "0";
+    if (["cash_ok", "msi", "show_offers"].includes(k)) v = body[k] === true || body[k] === "1" || body[k] === "true" || body[k] === "on" ? "1" : "0";
     if (k === "bank_clabe") {
       v = v.replace(/[\s-]/g, "");
       if (v && !/^\d{10,18}$/.test(v)) throw bad("The CLABE or account number must be 10 to 18 digits");

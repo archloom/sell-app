@@ -114,7 +114,7 @@ async function loadItems() {
           ${AI_BUSY.includes(i.ai_status) ? `<span class="badge ai">${t("AI working…")}</span>` : ""}
           ${i.status === "draft" && i.ai_status === "done" && i.title ? `<span class="badge ready">${t("Ready to review")}</span>` : ""}
           ${i.ai_status === "failed" && !i.title ? `<span class="badge failed">${t("AI failed")}</span>` : ""}
-          ${i.status !== "draft" && (i.views || i.wa_clicks) ? `<span class="interest" title="${t("People who opened it · taps on WhatsApp")}">👁 ${i.views || 0} · 💬 ${i.wa_clicks || 0}</span>` : ""}
+          ${i.status !== "draft" && (i.views || i.wa_clicks) ? `<span class="interest" title="${t("People who opened it · taps on WhatsApp · taps on Buy")}">👁 ${i.views || 0} · 💬 ${i.wa_clicks || 0} · 🛒 ${i.buy_clicks || 0}</span>` : ""}
           ${i.unread ? `<span class="badge sold">${i.unread === 1 ? t("1 new msg") : t("{n} new msg", { n: i.unread })}</span>` : ""}
         </div>
       </div>

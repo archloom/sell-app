@@ -30,6 +30,14 @@ function render() {
   });
 }
 
+// "2 h ago" style text for the latest offers.
+function ago(s) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(String(s).replace(" ", "T") + "Z")) / 60000));
+  if (mins < 60) return t("{n} min ago", { n: Math.max(1, mins) });
+  if (mins < 48 * 60) return t("{n} h ago", { n: Math.round(mins / 60) });
+  return t("{n} days ago", { n: Math.round(mins / 1440) });
+}
+
 // Count interest (a view, a tap on WhatsApp) without asking the buyer for anything.
 function interest(id, kind) {
   try {
@@ -48,6 +56,9 @@ async function openItem(id) {
   const wa = item.payment?.whatsapp;
   const mp = item.payment?.online || item.payment?.link;
   const waQuick = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I'm interested in: {title} ({price})", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
+  const waBuy = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I want to buy at the listed price: {title} ({price})", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
+  const offersHtml = item.offers?.length ? `<div class="offers"><b>${t("Latest offers")}</b>
+    <ul>${item.offers.map((o) => `<li><b>${money(o.amount, item.currency)}</b> <span class="muted">· ${esc(ago(o.created_at))}</span></li>`).join("")}</ul></div>` : "";
   interest(id, "view");
   const pay = [item.payment?.transfer && t("bank transfer (SPEI)"), item.payment?.link && t("online payment link"), item.payment?.cash && t("cash on pickup")].filter(Boolean);
   const m = openModal(`
@@ -63,8 +74,15 @@ async function openItem(id) {
         <p class="desc">${esc(item.description)}</p>
         ${canAsk ? `
         <div class="panel">
-          ${wa ? `<a class="btn primary big" id="wa-quick" target="_blank" rel="noopener" href="${esc(waQuick)}">💬 ${t("Ask on WhatsApp")}</a>
-            <details id="offer-box"><summary>${t("Make an offer")}</summary>` : `<h3>${t("Interested? Make an offer or ask a question")}</h3>`}
+          ${wa ? `<p class="choice-title">${t("Buy it at the listed price, or make an offer:")}</p>
+            <div class="choices">
+              ${item.payment?.online ? `<button type="button" class="primary big" id="buy-full">🛒 ${t("Buy for {price}", { price: money(item.price, item.currency) })}</button>`
+                : `<a class="btn primary big" id="buy-full" target="_blank" rel="noopener" href="${esc(waBuy)}">🛒 ${t("Buy for {price}", { price: money(item.price, item.currency) })}</a>`}
+              <button type="button" class="big" id="offer-open">🏷️ ${t("Make an offer")}</button>
+            </div>
+            ${offersHtml}
+            <a class="btn big" id="wa-quick" target="_blank" rel="noopener" href="${esc(waQuick)}">💬 ${t("Ask on WhatsApp")}</a>
+            <details id="offer-box"><summary>${t("Make an offer")}</summary>` : `${offersHtml}<h3>${t("Interested? Make an offer or ask a question")}</h3>`}
           <form id="ask">
             <div class="row">
               <div><label>${t("Your name")}</label><input name="name" required maxlength="100" autocomplete="name" /></div>
@@ -88,6 +106,16 @@ async function openItem(id) {
   const form = $("#ask", m.el);
   const quick = $("#wa-quick", m.el);
   if (quick) quick.addEventListener("click", () => interest(id, "whatsapp"));
+  const box = $("#offer-box", m.el);
+  const openOffer = (field) => { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); $(`[name=${field}]`, box)?.focus(); };
+  const offerOpen = $("#offer-open", m.el);
+  if (offerOpen) offerOpen.onclick = () => openOffer("offer");
+  const buyFull = $("#buy-full", m.el);
+  if (buyFull) buyFull.addEventListener("click", () => {
+    interest(id, "buy");
+    // Online payment needs a name and a contact first: they are in the offer form.
+    if (buyFull.tagName === "BUTTON") { openOffer("name"); toast(t("Write your name and email, then press Buy now.")); }
+  });
   const buy = $("#buy-now", m.el);
   if (buy) buy.onclick = async () => {
     const f = new FormData(form);
