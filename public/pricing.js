@@ -38,17 +38,24 @@
 
   const SERIES = "#257de0"; // categorical slot 1 (validated against the white chart surface)
   const BUSY = ["queued", "researching", "deciding"];
-  const SOURCE_LABELS = { manual: "Edited by you", ai: "AI listing applied", recheck: "Re-check applied" };
+  const SOURCE_LABELS = { manual: t("Edited by you"), ai: t("AI listing applied"), recheck: t("Re-check applied") };
   const REC = {
-    keep: { label: "Keep price", cls: "" },
-    drop: { label: "Drop price", cls: "reserved" },
-    raise: { label: "Raise price", cls: "listed" },
+    keep: { label: t("Keep price"), cls: "" },
+    drop: { label: t("Drop price"), cls: "reserved" },
+    raise: { label: t("Raise price"), cls: "listed" },
   };
   const CONF_CLS = { high: "listed", medium: "reserved", low: "sold" };
+  const CONF_LABELS = { high: t("high confidence"), medium: t("medium confidence"), low: t("low confidence") };
+  // Status codes stay as data (CSS class, API value); only the visible word is translated.
+  const STATUS_LABELS = { draft: t("draft"), listed: t("listed"), reserved: t("reserved"), sold: t("sold"), archived: t("archived") };
+  const LOCALE = I18N.lang === "es" ? "es-MX" : undefined; // same rule as money() in common.js
 
   const parseDate = (s) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : String(s).replace(" ", "T") + "Z");
-  const fmtDate = (s) => parseDate(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const fmtDate = (s) => parseDate(s).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
+  // Counted phrases: one key for the singular and one for the plural, so each can be translated properly.
+  const nSales = (n) => (n === 1 ? t("{n} sale", { n }) : t("{n} sales", { n }));
+  const nOffers = (n) => (n === 1 ? t("{n} offer", { n }) : t("{n} offers", { n }));
+  const nMessages = (n) => (n === 1 ? t("{n} message", { n }) : t("{n} messages", { n }));
   const svgEl = (tag, attrs = {}) => {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
@@ -56,7 +63,7 @@
   };
   const compact = (v, c) => {
     if (Math.abs(v) < 10000) return money(v, c);
-    try { return new Intl.NumberFormat(undefined, { style: "currency", currency: c, notation: "compact", maximumFractionDigits: 1 }).format(v); }
+    try { return new Intl.NumberFormat(LOCALE, { style: "currency", currency: c, notation: "compact", maximumFractionDigits: 1 }).format(v); }
     catch { return String(v); }
   };
 
@@ -126,12 +133,12 @@
       const y = (v) => m.t + ph - (v / top) * ph;
       const band = pw / data.length;
       const bw = Math.min(24, band * 0.6);
-      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Revenue by month, column chart" });
+      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": t("Revenue by month, column chart") });
 
-      for (const t of ticks) {
-        svg.appendChild(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--pz-axis)" : "var(--pz-grid)", "stroke-width": 1, "shape-rendering": "crispEdges" }));
-        const tx = svgEl("text", { x: m.l - 8, y: y(t) + 4, "text-anchor": "end" });
-        tx.textContent = top >= 10000 ? compact(t, currency) : money(t, currency);
+      for (const tick of ticks) { // not "t": that is the translate function
+        svg.appendChild(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(tick), y2: y(tick), stroke: tick === 0 ? "var(--pz-axis)" : "var(--pz-grid)", "stroke-width": 1, "shape-rendering": "crispEdges" }));
+        const tx = svgEl("text", { x: m.l - 8, y: y(tick) + 4, "text-anchor": "end" });
+        tx.textContent = top >= 10000 ? compact(tick, currency) : money(tick, currency);
         svg.appendChild(tx);
       }
       // Direct labels: only the highest month and the latest month.
@@ -140,7 +147,7 @@
       data.forEach((d, i) => {
         const cx = m.l + band * i + band / 2;
         const hit = svgEl("rect", { class: "pz-hit", x: m.l + band * i, y: m.t, width: band, height: ph, tabindex: 0, "aria-label": `${d.label}: ${money(d.value, currency)}` });
-        const tipLabel = `${d.long} · ${plural(d.count, "sale")}`;
+        const tipLabel = `${d.long} · ${nSales(d.count)}`;
         hit.addEventListener("pointermove", (e) => showTip(e, money(d.value, currency), tipLabel));
         hit.addEventListener("focus", (e) => showTip(e, money(d.value, currency), tipLabel));
         hit.addEventListener("pointerleave", hideTip);
@@ -173,12 +180,12 @@
       const pw = Math.max(40, W - labelW - valW);
       const max = Math.max(1, ...data.map((d) => d.revenue));
       const bh = 14;
-      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Sales by category, bar chart" });
+      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": t("Sales by category, bar chart") });
       svg.appendChild(svgEl("line", { x1: labelW, x2: labelW, y1: 0, y2: H, stroke: "var(--pz-axis)", "stroke-width": 1, "shape-rendering": "crispEdges" }));
       data.forEach((d, i) => {
         const yy = i * rowH + 2;
         const hit = svgEl("rect", { class: "pz-hit", x: 0, y: yy, width: W, height: rowH, tabindex: 0, "aria-label": `${d.category}: ${money(d.revenue, currency)}` });
-        const tipLabel = `${d.category} · ${plural(d.count, "sale")}`;
+        const tipLabel = `${d.category} · ${nSales(d.count)}`;
         hit.addEventListener("pointermove", (e) => showTip(e, money(d.revenue, currency), tipLabel));
         hit.addEventListener("focus", (e) => showTip(e, money(d.revenue, currency), tipLabel));
         hit.addEventListener("pointerleave", hideTip);
@@ -199,7 +206,7 @@
   }
 
   // ------------------------------------------------------------ step line (price history)
-  function priceLine(history, { currency, height = 150, endAt = null, endLabel = "Today" }) {
+  function priceLine(history, { currency, height = 150, endAt = null, endLabel = t("Today") }) {
     return (W) => {
       const m = { t: 14, r: 64, b: 24, l: 52 };
       const H = height, pw = W - m.l - m.r, ph = H - m.t - m.b;
@@ -217,7 +224,7 @@
       let hi = Math.ceil((pMax + step * 0.25) / step) * step;
       if (hi - lo < 2 * step) hi = lo + 2 * step;
       const y = (v) => m.t + ph - ((v - lo) / (hi - lo)) * ph;
-      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "Price history, step line chart" });
+      const svg = svgEl("svg", { width: W, height: H, role: "img", "aria-label": t("Price history, step line chart") });
 
       // grid: 3 horizontal hairlines with price ticks
       for (let v = lo; v <= hi + step * 0.001; v += step) {
@@ -228,8 +235,8 @@
         svg.appendChild(tx);
       }
       // x labels: first change and today
-      for (const [t, label, anchor] of [[t0, fmtDate(history[0].created_at), "start"], [t1, endLabel, "end"]]) {
-        const tx = svgEl("text", { x: x(t), y: H - 6, "text-anchor": anchor });
+      for (const [time, label, anchor] of [[t0, fmtDate(history[0].created_at), "start"], [t1, endLabel, "end"]]) {
+        const tx = svgEl("text", { x: x(time), y: H - 6, "text-anchor": anchor });
         tx.textContent = label;
         svg.appendChild(tx);
       }
@@ -250,10 +257,10 @@
       // crosshair snapping to the nearest price change
       const cross = svgEl("line", { y1: m.t, y2: m.t + ph, stroke: "var(--pz-axis)", "stroke-width": 1, visibility: "hidden", "pointer-events": "none" });
       svg.appendChild(cross);
-      const overlay = svgEl("rect", { x: m.l, y: m.t, width: pw, height: ph, fill: "transparent", tabindex: 0, "aria-label": "Price history; use the table below for all values" });
+      const overlay = svgEl("rect", { x: m.l, y: m.t, width: pw, height: ph, fill: "transparent", tabindex: 0, "aria-label": t("Price history; use the table below for all values") });
       const at = (p) => {
         const prev = pts[pts.indexOf(p) - 1];
-        const change = prev ? ` (${p.price > prev.price ? "+" : ""}${money(p.price - prev.price, currency)})` : " (first price)";
+        const change = prev ? ` (${p.price > prev.price ? "+" : ""}${money(p.price - prev.price, currency)})` : ` (${t("first price")})`;
         return [money(p.price, p.currency || currency), `${fmtDate(p.created_at)} · ${SOURCE_LABELS[p.source] || p.source}${change}`];
       };
       overlay.addEventListener("pointermove", (e) => {
@@ -273,8 +280,8 @@
   }
 
   function historyTable(history, currency) {
-    return `<details class="pz-table"><summary>Price history as a table (${history.length})</summary>
-      <table><tr><th>Date</th><th class="n">Price</th><th>Change by</th></tr>
+    return `<details class="pz-table"><summary>${t("Price history as a table ({n})", { n: history.length })}</summary>
+      <table><tr><th>${t("Date")}</th><th class="n">${t("Price")}</th><th>${t("Change by")}</th></tr>
       ${history.slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.created_at))}</td><td class="n">${money(h.price, h.currency || currency)}</td><td>${esc(SOURCE_LABELS[h.source] || h.source)}</td></tr>`).join("")}
       </table></details>`;
   }
@@ -284,14 +291,14 @@
     const r = check.result;
     const rec = REC[r.recommendation] || { label: r.recommendation, cls: "" };
     return `<span class="pz-rec"><span class="badge ${rec.cls}">${esc(rec.label)}</span>
-      <span class="badge ${CONF_CLS[r.confidence] || ""}">${esc(r.confidence)} confidence</span>
-      ${check.applied ? '<span class="badge listed">applied</span>' : ""}</span>`;
+      <span class="badge ${CONF_CLS[r.confidence] || ""}">${CONF_LABELS[r.confidence] || t("{level} confidence", { level: esc(r.confidence) })}</span>
+      ${check.applied ? `<span class="badge listed">${t("applied")}</span>` : ""}</span>`;
   }
   const canApply = (check, item) => check?.result?.new_price != null && !check.applied && check.result.new_price !== item.price;
 
   async function applyCheck(check, price) {
     await api(`/api/price-checks/${check.id}/apply`, { method: "POST", body: price != null ? { price } : {} });
-    toast("New price applied");
+    toast(t("New price applied"));
   }
 
   // ------------------------------------------------------------ editor panel
@@ -319,19 +326,19 @@
       const cur = item.currency;
       panel.innerHTML = `
         <div class="toolbar" style="margin:0 0 6px">
-          <h3 style="margin:0">Price tracking</h3>
-          <span class="small muted">${live && data.days_listed != null ? `Listed ${plural(data.days_listed, "day")} · ` : ""}${plural(data.inquiries, "message")} · ${plural(data.offers, "offer")}${data.best_offer != null ? ` (best ${money(data.best_offer, cur)})` : ""}</span>
-          ${data.stale ? `<span class="badge reserved">No sale after ${data.price_check_days}+ days</span>` : ""}
+          <h3 style="margin:0">${t("Price tracking")}</h3>
+          <span class="small muted">${live && data.days_listed != null ? `${data.days_listed === 1 ? t("Listed {n} day", { n: data.days_listed }) : t("Listed {n} days", { n: data.days_listed })} · ` : ""}${nMessages(data.inquiries)} · ${nOffers(data.offers)}${data.best_offer != null ? ` (${t("best {price}", { price: money(data.best_offer, cur) })})` : ""}</span>
+          ${data.stale ? `<span class="badge reserved">${t("No sale after {days}+ days", { days: data.price_check_days })}</span>` : ""}
           <div style="flex:1"></div>
-          <button class="ai" id="pz-recheck" ${busy || closed ? "disabled" : ""} title="${closed ? "Only for items that are not sold or archived" : "Searches the market again and recommends keep, drop or raise"}">
-            ${busy ? '<span class="spinner"></span> Checking…' : "Re-check price"}</button>
+          <button class="ai" id="pz-recheck" ${busy || closed ? "disabled" : ""} title="${closed ? t("Only for items that are not sold or archived") : t("Searches the market again and recommends keep, drop or raise")}">
+            ${busy ? `<span class="spinner"></span> ${t("Checking…")}` : t("Re-check price")}</button>
         </div>
         ${data.history.length ? `<div class="pz-chart" id="pz-history" aria-hidden="false"></div>${historyTable(data.history, cur)}`
-          : `<p class="small muted">No price yet. Set a price and save to start the history.</p>`}
-        <div id="pz-check">${closed && !check ? `<p class="small muted" style="margin:8px 0 0">Price re-checks are for items that are still for sale.</p>` : checkHtml(check, data)}</div>`;
+          : `<p class="small muted">${t("No price yet. Set a price and save to start the history.")}</p>`}
+        <div id="pz-check">${closed && !check ? `<p class="small muted" style="margin:8px 0 0">${t("Price re-checks are for items that are still for sale.")}</p>` : checkHtml(check, data)}</div>`;
 
       const soldAt = item.status === "sold" && item.sold_at ? item.sold_at : null;
-      if (data.history.length) mount(panel.querySelector("#pz-history"), priceLine(data.history, { currency: cur, endAt: soldAt, endLabel: soldAt ? `Sold ${fmtDate(soldAt)}` : "Today" }));
+      if (data.history.length) mount(panel.querySelector("#pz-history"), priceLine(data.history, { currency: cur, endAt: soldAt, endLabel: soldAt ? t("Sold {date}", { date: fmtDate(soldAt) }) : t("Today") }));
 
       panel.querySelector("#pz-recheck").onclick = async (e) => {
         e.target.disabled = true;
@@ -343,7 +350,7 @@
       const applyBtn = panel.querySelector("#pz-apply");
       if (applyBtn) applyBtn.onclick = async () => {
         const price = Number(panel.querySelector("#pz-new-price").value);
-        if (!Number.isFinite(price) || price < 0) return toast("Enter a valid price");
+        if (!Number.isFinite(price) || price < 0) return toast(t("Enter a valid price"));
         applyBtn.disabled = true;
         try {
           await applyCheck(check, price);
@@ -364,9 +371,9 @@
 
     function checkHtml(check, data) {
       if (!check) {
-        return `<p class="small muted" style="margin:8px 0 0">The re-check agent searches the web for current comparables, looks at how long the item has been listed, the messages and offers you got, and its price history, then recommends keeping, dropping or raising the price. Nothing changes until you apply it.</p>`;
+        return `<p class="small muted" style="margin:8px 0 0">${t("The re-check agent searches the web for current comparables, looks at how long the item has been listed, the messages and offers you got, and its price history, then recommends keeping, dropping or raising the price. Nothing changes until you apply it.")}</p>`;
       }
-      const when = `<span class="small muted">${check.trigger === "auto" ? "Automatic check" : "Check"} · ${esc(fmtDate(check.created_at))}</span>`;
+      const when = `<span class="small muted">${check.trigger === "auto" ? t("Automatic check") : t("Check")} · ${esc(fmtDate(check.created_at))}</span>`;
       if (BUSY.includes(check.status)) {
         const st = (name, label) => {
           const order = ["researching", "deciding"];
@@ -374,43 +381,43 @@
           const me = order.indexOf(name);
           return `<span class="step ${me < curIdx ? "ok" : me === curIdx ? "on" : ""}">${label} ${me === curIdx ? '<span class="spinner"></span>' : ""}</span>`;
         };
-        return `<div class="steps">${st("researching", "1. Research current market")}${st("deciding", "2. Recommend a price")}</div>
-          <p class="small muted">This usually takes 1–3 minutes. You can close this window; it keeps running.</p>`;
+        return `<div class="steps">${st("researching", t("1. Research current market"))}${st("deciding", t("2. Recommend a price"))}</div>
+          <p class="small muted">${t("This usually takes 1–3 minutes. You can close this window; it keeps running.")}</p>`;
       }
-      if (check.status === "failed") return `<p class="error small">Last re-check failed: ${esc(check.error)}</p>${when}`;
+      if (check.status === "failed") return `<p class="error small">${t("Last re-check failed:")} ${esc(check.error)}</p>${when}`;
       const r = check.result;
       if (!r) return "";
       const cur = item.currency;
       const showApply = r.new_price != null && !check.applied;
       return `
         <div class="panel" style="background:#fff;margin-top:10px">
-          <div class="toolbar" style="margin:0 0 6px"><b>Latest re-check</b> ${recBadges(check)}<div style="flex:1"></div>${when}</div>
+          <div class="toolbar" style="margin:0 0 6px"><b>${t("Latest re-check")}</b> ${recBadges(check)}<div style="flex:1"></div>${when}</div>
           <div class="pricebar">
-            <div><small>Price at check</small><b>${money(check.context?.current_price, cur)}</b></div>
-            <div><small>Recommended</small><b>${r.new_price != null ? money(r.new_price, cur) : "Keep"}</b></div>
-            ${check.context?.current_price && r.new_price != null ? `<div><small>Change</small><b>${r.new_price >= check.context.current_price ? "+" : ""}${Math.round((r.new_price / check.context.current_price - 1) * 100)}%</b></div>` : ""}
+            <div><small>${t("Price at check")}</small><b>${money(check.context?.current_price, cur)}</b></div>
+            <div><small>${t("Recommended")}</small><b>${r.new_price != null ? money(r.new_price, cur) : t("Keep")}</b></div>
+            ${check.context?.current_price && r.new_price != null ? `<div><small>${t("Change")}</small><b>${r.new_price >= check.context.current_price ? "+" : ""}${Math.round((r.new_price / check.context.current_price - 1) * 100)}%</b></div>` : ""}
           </div>
-          <p class="small"><b>Why:</b> ${esc(r.rationale)}</p>
-          <p class="small"><b>Market:</b> ${esc(r.market_summary)}</p>
-          ${showApply ? `<div class="pz-apply-row"><label style="margin:0">New price</label>
+          <p class="small"><b>${t("Why:")}</b> ${esc(r.rationale)}</p>
+          <p class="small"><b>${t("Market:")}</b> ${esc(r.market_summary)}</p>
+          ${showApply ? `<div class="pz-apply-row"><label style="margin:0">${t("New price")}</label>
             <input type="number" step="any" min="0" id="pz-new-price" value="${esc(r.new_price)}" />
-            <button class="primary" id="pz-apply">Apply new price</button>
-            <span class="small muted">Current: ${money(item.price, cur)}</span></div>` : ""}
-          ${check.sources?.length ? `<details><summary>Pages searched (${check.sources.length})</summary><ul class="small">
+            <button class="primary" id="pz-apply">${t("Apply new price")}</button>
+            <span class="small muted">${t("Current: {price}", { price: money(item.price, cur) })}</span></div>` : ""}
+          ${check.sources?.length ? `<details><summary>${t("Pages searched ({n})", { n: check.sources.length })}</summary><ul class="small">
             ${check.sources.map((s) => `<li>${extLink(s.url, s.title || s.url)}</li>`).join("")}</ul></details>` : ""}
-          ${check.research ? `<details><summary>Research notes</summary><pre class="notes">${esc(check.research)}</pre></details>` : ""}
-          ${check.usage ? `<details><summary>Usage</summary><pre class="notes">${esc(JSON.stringify(check.usage, null, 2))}</pre></details>` : ""}
+          ${check.research ? `<details><summary>${t("Research notes")}</summary><pre class="notes">${esc(check.research)}</pre></details>` : ""}
+          ${check.usage ? `<details><summary>${t("Usage")}</summary><pre class="notes">${esc(JSON.stringify(check.usage, null, 2))}</pre></details>` : ""}
         </div>`;
     }
   });
 
   // ------------------------------------------------------------ Insights tab
   let insightsTimer = null;
-  SellApp.tabs.push({ id: "insights", label: "Insights", render: renderInsights });
+  SellApp.tabs.push({ id: "insights", label: t("Insights"), render: renderInsights });
 
   async function renderInsights(root) {
     root.classList.add("pz-root");
-    if (!root.firstChild) root.innerHTML = `<p class="muted">Loading…</p>`;
+    if (!root.firstChild) root.innerHTML = `<p class="muted">${t("Loading…")}</p>`;
     else root.style.opacity = ".6"; // keep the previous frame while refetching
     let s;
     try { s = await api("/api/insights"); }
@@ -420,10 +427,10 @@
     const pct = (r) => (r == null ? "—" : `${Math.round(r * 100)}%`);
     const months = s.revenue_by_month.map((m) => {
       const d = new Date(`${m.month}-01T00:00:00Z`);
-      const short = d.toLocaleDateString(undefined, { month: "short", timeZone: "UTC" });
+      const short = d.toLocaleDateString(LOCALE, { month: "short", timeZone: "UTC" });
       return {
         label: d.getUTCMonth() === 0 || m === s.revenue_by_month[0] ? `${short} ’${String(d.getUTCFullYear()).slice(2)}` : short,
-        long: d.toLocaleDateString(undefined, { month: "long", year: "numeric", timeZone: "UTC" }),
+        long: d.toLocaleDateString(LOCALE, { month: "long", year: "numeric", timeZone: "UTC" }),
         value: m.revenue, count: m.count, month: m.month,
       };
     });
@@ -431,35 +438,35 @@
 
     root.innerHTML = `
       <div class="stats">
-        <div class="stat"><div class="k">Earned, last ${months.length} months</div><div class="v">${money(periodRevenue, c)}</div>
-          <div class="pz-stat-sub">${plural(months.reduce((a, m) => a + m.count, 0), "sale")} · ${money(s.revenue_total, c)} all time</div></div>
-        <div class="stat"><div class="k">Avg. days to sell</div><div class="v">${s.avg_days_to_sell == null ? "—" : Math.round(s.avg_days_to_sell)}</div>
-          <div class="pz-stat-sub">from listing to sale · ${plural(s.days_to_sell_n, "sale")}</div></div>
-        <div class="stat"><div class="k">Sold vs. asking</div><div class="v">${pct(s.sold_vs_asking.ratio)}</div>
-          <div class="pz-stat-sub">${s.sold_vs_asking.n ? `of the final asking price · ${pct(s.sold_vs_first_asking.ratio)} of the first` : "no sales with both prices yet"}</div></div>
-        <div class="stat"><div class="k">Listed value</div><div class="v">${money(s.listed_value, c)}</div>
-          <div class="pz-stat-sub">${plural(s.listed_count, "item")} listed or reserved</div></div>
-        <div class="stat"><div class="k">Need a price check</div><div class="v">${s.stale.length}</div>
-          <div class="pz-stat-sub">listed over ${s.price_check_days} days, unsold</div></div>
+        <div class="stat"><div class="k">${t("Earned, last {n} months", { n: months.length })}</div><div class="v">${money(periodRevenue, c)}</div>
+          <div class="pz-stat-sub">${nSales(months.reduce((a, m) => a + m.count, 0))} · ${t("{total} all time", { total: money(s.revenue_total, c) })}</div></div>
+        <div class="stat"><div class="k">${t("Avg. days to sell")}</div><div class="v">${s.avg_days_to_sell == null ? "—" : Math.round(s.avg_days_to_sell)}</div>
+          <div class="pz-stat-sub">${t("from listing to sale")} · ${nSales(s.days_to_sell_n)}</div></div>
+        <div class="stat"><div class="k">${t("Sold vs. asking")}</div><div class="v">${pct(s.sold_vs_asking.ratio)}</div>
+          <div class="pz-stat-sub">${s.sold_vs_asking.n ? t("of the final asking price · {pct} of the first", { pct: pct(s.sold_vs_first_asking.ratio) }) : t("no sales with both prices yet")}</div></div>
+        <div class="stat"><div class="k">${t("Listed value")}</div><div class="v">${money(s.listed_value, c)}</div>
+          <div class="pz-stat-sub">${s.listed_count === 1 ? t("{n} item listed or reserved", { n: s.listed_count }) : t("{n} items listed or reserved", { n: s.listed_count })}</div></div>
+        <div class="stat"><div class="k">${t("Need a price check")}</div><div class="v">${s.stale.length}</div>
+          <div class="pz-stat-sub">${t("listed over {days} days, unsold", { days: s.price_check_days })}</div></div>
       </div>
       <div class="pz-cols">
-        <div class="pz-card"><h3>Revenue by month</h3><p class="sub">Sold price (or asking price if not recorded), by month of sale, ${esc(c)}</p>
-          ${s.sold_count ? `<div class="pz-chart" id="pz-rev"></div>` : `<p class="empty" style="padding:40px 0">No sales yet. Mark an item as sold to see revenue here.</p>`}
-          <details class="pz-table"><summary>Show as table</summary><table><tr><th>Month</th><th class="n">Sales</th><th class="n">Revenue</th></tr>
+        <div class="pz-card"><h3>${t("Revenue by month")}</h3><p class="sub">${t("Sold price (or asking price if not recorded), by month of sale, {currency}", { currency: esc(c) })}</p>
+          ${s.sold_count ? `<div class="pz-chart" id="pz-rev"></div>` : `<p class="empty" style="padding:40px 0">${t("No sales yet. Mark an item as sold to see revenue here.")}</p>`}
+          <details class="pz-table"><summary>${t("Show as table")}</summary><table><tr><th>${t("Month")}</th><th class="n">${t("Sales")}</th><th class="n">${t("Revenue")}</th></tr>
             ${months.slice().reverse().map((m) => `<tr><td>${esc(m.long)}</td><td class="n">${m.count}</td><td class="n">${money(m.value, c)}</td></tr>`).join("")}</table></details>
         </div>
-        <div class="pz-card"><h3>Sales by category</h3><p class="sub">Revenue from sold items, all time</p>
-          ${s.sales_by_category.length ? `<div class="pz-chart" id="pz-cat"></div>` : `<p class="empty" style="padding:40px 0">No sales yet.</p>`}
-          <details class="pz-table"><summary>Show as table</summary><table><tr><th>Category</th><th class="n">Sales</th><th class="n">Revenue</th></tr>
+        <div class="pz-card"><h3>${t("Sales by category")}</h3><p class="sub">${t("Revenue from sold items, all time")}</p>
+          ${s.sales_by_category.length ? `<div class="pz-chart" id="pz-cat"></div>` : `<p class="empty" style="padding:40px 0">${t("No sales yet.")}</p>`}
+          <details class="pz-table"><summary>${t("Show as table")}</summary><table><tr><th>${t("Category")}</th><th class="n">${t("Sales")}</th><th class="n">${t("Revenue")}</th></tr>
             ${s.sales_by_category.map((r) => `<tr><td>${esc(r.category)}</td><td class="n">${r.count}</td><td class="n">${money(r.revenue, c)}</td></tr>`).join("")}</table></details>
         </div>
       </div>
       <div class="pz-card">
-        <h3>Stale items</h3>
-        <p class="sub">Listed or reserved for more than ${s.price_check_days} days without selling.
-          ${s.auto_price_check ? "Automatic daily re-checks are on." : "Automatic re-checks are off (set AUTO_PRICE_CHECK=true to enable; each check costs API credits)."}
-          Prices only change when you apply them.</p>
-        ${s.stale.length ? `<div style="overflow-x:auto">${staleTable(s.stale, c)}</div>` : `<p class="muted small">Nothing stale. Every listed item is newer than ${s.price_check_days} days.</p>`}
+        <h3>${t("Stale items")}</h3>
+        <p class="sub">${t("Listed or reserved for more than {days} days without selling.", { days: s.price_check_days })}
+          ${s.auto_price_check ? t("Automatic daily re-checks are on.") : t("Automatic re-checks are off (set AUTO_PRICE_CHECK=true to enable; each check costs API credits).")}
+          ${t("Prices only change when you apply them.")}</p>
+        ${s.stale.length ? `<div style="overflow-x:auto">${staleTable(s.stale, c)}</div>` : `<p class="muted small">${t("Nothing stale. Every listed item is newer than {days} days.", { days: s.price_check_days })}</p>`}
       </div>`;
 
     if (s.sold_count) mount(root.querySelector("#pz-rev"), columnChart(months, { currency: c }));
@@ -488,24 +495,24 @@
 
   function staleTable(rows, c) {
     return `<table class="pz-stale">
-      <tr><th>Item</th><th class="n">Days listed</th><th class="n">Messages</th><th class="n">Price</th><th>Latest re-check</th><th></th></tr>
+      <tr><th>${t("Item")}</th><th class="n">${t("Days listed")}</th><th class="n">${t("Messages")}</th><th class="n">${t("Price")}</th><th>${t("Latest re-check")}</th><th></th></tr>
       ${rows.map((r) => {
         const ch = r.latest_check;
         const busy = ch && BUSY.includes(ch.status);
-        let rec = `<span class="small muted">Not checked yet</span>`;
-        if (busy) rec = `<span class="small muted"><span class="spinner"></span> Checking…</span>`;
-        else if (ch?.status === "failed") rec = `<span class="small error">Failed ${esc(fmtDate(ch.created_at))}</span>`;
+        let rec = `<span class="small muted">${t("Not checked yet")}</span>`;
+        if (busy) rec = `<span class="small muted"><span class="spinner"></span> ${t("Checking…")}</span>`;
+        else if (ch?.status === "failed") rec = `<span class="small error">${t("Failed {date}", { date: esc(fmtDate(ch.created_at)) })}</span>`;
         else if (ch?.result) rec = `${recBadges(ch)} <span class="pz-num">${ch.result.new_price != null ? money(ch.result.new_price, r.currency) : ""}</span>
           <div class="small muted">${esc(fmtDate(ch.created_at))}</div>`;
         const apply = canApply(ch, r)
-          ? `<button class="primary" data-apply-check="${ch.id}" title="Set the price to ${esc(money(ch.result.new_price, r.currency))}">Apply ${money(ch.result.new_price, r.currency)}</button>` : "";
+          ? `<button class="primary" data-apply-check="${ch.id}" title="${t("Set the price to {price}", { price: esc(money(ch.result.new_price, r.currency)) })}">${t("Apply {price}", { price: money(ch.result.new_price, r.currency) })}</button>` : "";
         return `<tr>
-          <td><a data-open="${r.id}">${esc(r.title || r.seller_notes || "Untitled item")}</a> <span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
+          <td><a data-open="${r.id}">${esc(r.title || r.seller_notes || t("Untitled item"))}</a> <span class="badge ${esc(r.status)}">${esc(STATUS_LABELS[r.status] || r.status)}</span></td>
           <td class="n">${r.days_listed}</td>
-          <td class="n">${r.inquiries}${r.offers ? ` <span class="small muted">(${plural(r.offers, "offer")})</span>` : ""}</td>
+          <td class="n">${r.inquiries}${r.offers ? ` <span class="small muted">(${nOffers(r.offers)})</span>` : ""}</td>
           <td class="n">${money(r.price, r.currency)}</td>
           <td>${rec}</td>
-          <td style="text-align:right;white-space:nowrap">${apply} <button data-recheck="${r.id}" ${busy ? "disabled" : ""}>Re-check</button></td>
+          <td style="text-align:right;white-space:nowrap">${apply} <button data-recheck="${r.id}" ${busy ? "disabled" : ""}>${t("Re-check")}</button></td>
         </tr>`;
       }).join("")}
     </table>`;
@@ -527,9 +534,11 @@
         el.className = "pz-banner";
         document.querySelector("#view-items .toolbar").before(el);
       }
-      el.innerHTML = `<span><b>${plural(s.items.length, "item")}</b> listed for more than ${s.price_check_days} days without selling.
-        A price re-check can tell you whether to drop the price.</span><span class="spacer"></span>
-        <button id="pz-go-insights">Review in Insights</button>`;
+      el.innerHTML = `<span>${s.items.length === 1
+        ? t("<b>{n} item</b> listed for more than {days} days without selling.", { n: s.items.length, days: s.price_check_days })
+        : t("<b>{n} items</b> listed for more than {days} days without selling.", { n: s.items.length, days: s.price_check_days })}
+        ${t("A price re-check can tell you whether to drop the price.")}</span><span class="spacer"></span>
+        <button id="pz-go-insights">${t("Review in Insights")}</button>`;
       el.querySelector("#pz-go-insights").onclick = () => document.querySelector('nav .tab[data-view="insights"]')?.click();
     } catch { /* not logged in yet */ }
     finally { bannerBusy = false; }

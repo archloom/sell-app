@@ -1,0 +1,31 @@
+// Dashboard: how buyers can pay. Bank details are only shown to a buyer in their private chat
+// after a price is agreed (see src/settings.js).
+$("#pay-settings").onclick = async () => {
+  const s = await api("/api/settings");
+  const m = openModal(`
+    <h2>${t("How buyers pay you")}</h2>
+    <p class="small muted">${t("Buyers only see these details in their private chat, after you accept a price.")}</p>
+    <form id="pay-form">
+      <h3>${t("Bank transfer (SPEI)")}</h3>
+      <div class="row">
+        <div><label>${t("Bank")}</label><input name="bank_name" maxlength="80" value="${esc(s.bank_name)}" placeholder="BBVA, Banorte, Nu…" /></div>
+        <div><label>${t("Account holder")}</label><input name="bank_holder" maxlength="120" value="${esc(s.bank_holder)}" /></div>
+      </div>
+      <label>${t("CLABE (18 digits)")}</label>
+      <input name="bank_clabe" inputmode="numeric" maxlength="40" value="${esc(s.bank_clabe)}" />
+      <h3>${t("Payment link (optional)")}</h3>
+      <input name="payment_link" type="url" maxlength="300" value="${esc(s.payment_link)}" placeholder="https://mpago.la/…" />
+      <p class="small muted">${t("For example a Mercado Pago payment link. The buyer gets a button to open it.")}</p>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="cash_ok" style="width:auto" ${s.cash_ok === "1" ? "checked" : ""} /> ${t("I also accept cash on pickup")}</label>
+      <label>${t("Note for the buyer (optional)")}</label>
+      <textarea name="payment_notes" rows="2" maxlength="500" placeholder="${esc(t("e.g. Send the receipt in this chat"))}">${esc(s.payment_notes)}</textarea>
+      <p><button class="primary" type="submit">${t("Save")}</button></p>
+    </form>`, { narrow: true });
+  $("#pay-form", m.el).onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    body.cash_ok = e.target.cash_ok.checked;
+    try { await api("/api/settings", { method: "PUT", body }); toast(t("Saved")); m.close(); }
+    catch (err) { toast(err.message); }
+  };
+};

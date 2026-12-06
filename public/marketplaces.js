@@ -25,7 +25,7 @@
   let marketsCache = null;
   const loadMarkets = async () => (marketsCache ||= await api("/api/marketplaces"));
 
-  async function copyText(text, what) {
+  async function copyText(text, msg) {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -33,7 +33,7 @@
       ta.value = text; document.body.appendChild(ta); ta.select();
       document.execCommand("copy"); ta.remove();
     }
-    toast(`${what} copied`);
+    toast(msg);
   }
 
   // ---------------------------------------------------------- editor panel
@@ -43,7 +43,7 @@
     const panel = document.createElement("div");
     panel.className = "panel mp-panel";
     panel.id = "marketplace-panel";
-    panel.innerHTML = `<h3>Marketplace versions</h3><p class="small muted"><span class="spinner"></span> Loading…</p>`;
+    panel.innerHTML = `<h3>${t("Marketplace versions")}</h3><p class="small muted"><span class="spinner"></span> ${t("Loading…")}</p>`;
     host.appendChild(panel);
     let timer = null;
     const stop = () => clearInterval(timer);
@@ -61,29 +61,29 @@
       const selected = running ? new Set(run.marketplaces) : null;
       panel.innerHTML = `
         <div class="toolbar" style="margin:0">
-          <h3 style="margin:0">Marketplace versions</h3>
-          <span class="small muted">One title and description per site, within its limits</span>
+          <h3 style="margin:0">${t("Marketplace versions")}</h3>
+          <span class="small muted">${t("One title and description per site, within its limits")}</span>
         </div>
         ${marketplaces.length ? `
         <div class="mp-picks">
           ${marketplaces.map((m) => `<label><input type="checkbox" value="${esc(m.id)}"
             ${!selected || selected.has(m.id) ? "checked" : ""} ${running ? "disabled" : ""} />
-            ${esc(m.name)} <span class="small muted">(${m.titleLimit} chars${m.language !== state.config?.language ? `, ${esc(m.language)}` : ""})</span></label>`).join("")}
+            ${esc(m.name)} <span class="small muted">(${t("{n} chars", { n: m.titleLimit })}${m.language !== state.config?.language ? `, ${esc(m.language)}` : ""})</span></label>`).join("")}
         </div>
         <div class="toolbar" style="margin:0">
           <button class="ai" id="mp-generate" ${running ? "disabled" : ""}>
-            ${running ? `<span class="spinner"></span> Writing versions…` : versions.length ? "Regenerate selected" : "Generate versions"}</button>
-          ${running ? `<span class="small muted">Usually under a minute. You can close this window.</span>` : ""}
-          ${run?.status === "failed" ? `<span class="error small">Failed: ${esc(run.error)}</span>` : ""}
+            ${running ? `<span class="spinner"></span> ${t("Writing versions…")}` : versions.length ? t("Regenerate selected") : t("Generate versions")}</button>
+          ${running ? `<span class="small muted">${t("Usually under a minute. You can close this window.")}</span>` : ""}
+          ${run?.status === "failed" ? `<span class="error small">${t("Failed: {error}", { error: esc(t(run.error)) })}</span>` : ""}
         </div>
-        ${versions.length && !running ? `<p class="small muted" style="margin:6px 0 0">Regenerating replaces the title and description of the selected sites; prices, posted status and URLs are kept.</p>` : ""}`
-        : `<p class="small muted">No marketplaces enabled. Check the MARKETPLACES setting.</p>`}
+        ${versions.length && !running ? `<p class="small muted" style="margin:6px 0 0">${t("Regenerating replaces the title and description of the selected sites; prices, posted status and URLs are kept.")}</p>` : ""}`
+        : `<p class="small muted">${t("No marketplaces enabled. Check the MARKETPLACES setting.")}</p>`}
         <div class="mp-cards">${versions.map((v) => cardHtml(v, byId[v.marketplace])).join("")}</div>`;
 
       const gen = panel.querySelector("#mp-generate");
       if (gen) gen.onclick = async () => {
         const ids = [...panel.querySelectorAll(".mp-picks input:checked")].map((i) => i.value);
-        if (!ids.length) return toast("Select at least one marketplace");
+        if (!ids.length) return toast(t("Select at least one marketplace"));
         gen.disabled = true;
         try {
           await api(`/api/items/${item.id}/marketplaces/generate`, { method: "POST", body: { marketplaces: ids } });
@@ -102,7 +102,7 @@
             if (fresh.status !== "running") {
               stop();
               await load();
-              if (fresh.status === "done") toast("Marketplace versions ready");
+              if (fresh.status === "done") toast(t("Marketplace versions ready"));
             }
           } catch (err) { console.error(err); }
         }, 2000);
@@ -115,30 +115,30 @@
       return `<div class="mp-card ${v.posted ? "posted" : ""}" data-id="${v.id}">
         <div class="mp-head">
           <h4>${esc(name)}</h4>
-          ${v.posted ? `<span class="badge listed">posted</span>` : ""}
-          ${m ? `<span class="small muted">${esc(m.language)}</span>` : `<span class="badge">not enabled</span>`}
+          ${v.posted ? `<span class="badge listed">${t("posted")}</span>` : ""}
+          ${m ? `<span class="small muted">${esc(m.language)}</span>` : `<span class="badge">${t("not enabled")}</span>`}
         </div>
-        <div class="mp-lbl"><label>Title</label><span class="count" data-count="title"></span></div>
+        <div class="mp-lbl"><label>${t("Title")}</label><span class="count" data-count="title"></span></div>
         <input name="title" value="${esc(v.title)}" />
-        <div class="mp-lbl"><label>Description</label><span class="count" data-count="description"></span></div>
+        <div class="mp-lbl"><label>${t("Description")}</label><span class="count" data-count="description"></span></div>
         <textarea name="description" rows="7">${esc(v.description)}</textarea>
         ${tags.length ? `<p class="small muted" style="margin:6px 0 0">${tags.map((t) => "#" + esc(t)).join(" ")}</p>` : ""}
         <div class="row" style="align-items:flex-end">
-          <div><label>Price (${esc(item.currency)})</label><input name="price" type="number" step="any" min="0" value="${v.price ?? ""}" /></div>
-          <div style="flex:2">${v.extra?.category_suggestion ? `<label>Suggested category</label><div class="small" style="padding:8px 0">${esc(v.extra.category_suggestion)}</div>` : ""}</div>
+          <div><label>${t("Price ({currency})", { currency: esc(item.currency) })}</label><input name="price" type="number" step="any" min="0" value="${v.price ?? ""}" /></div>
+          <div style="flex:2">${v.extra?.category_suggestion ? `<label>${t("Suggested category")}</label><div class="small" style="padding:8px 0">${esc(v.extra.category_suggestion)}</div>` : ""}</div>
         </div>
-        ${v.extra?.notes ? `<p class="small muted" style="margin:6px 0 0"><b>Tip:</b> ${esc(v.extra.notes)}</p>` : ""}
+        ${v.extra?.notes ? `<p class="small muted" style="margin:6px 0 0"><b>${t("Tip:")}</b> ${esc(v.extra.notes)}</p>` : ""}
         <div class="mp-actions">
-          <button type="button" data-copy="title">Copy title</button>
-          <button type="button" data-copy="description">Copy description</button>
-          <button type="button" data-copy="all">Copy all</button>
+          <button type="button" data-copy="title">${t("Copy title")}</button>
+          <button type="button" data-copy="description">${t("Copy description")}</button>
+          <button type="button" data-copy="all">${t("Copy all")}</button>
           <div style="flex:1"></div>
-          <button type="button" class="primary" data-save>Save</button>
+          <button type="button" class="primary" data-save>${t("Save")}</button>
         </div>
         <div class="mp-post">
-          <label><input type="checkbox" name="posted" ${v.posted ? "checked" : ""} /> Posted</label>
-          <input name="posted_url" placeholder="Listing URL (https://…)" value="${esc(v.posted_url)}" />
-          ${safeUrl(v.posted_url) ? extLink(v.posted_url, "↗", 'class="btn" title="Open listing"') : ""}
+          <label><input type="checkbox" name="posted" ${v.posted ? "checked" : ""} /> ${t("Posted")}</label>
+          <input name="posted_url" placeholder="${t("Listing URL (https://…)")}" value="${esc(v.posted_url)}" />
+          ${safeUrl(v.posted_url) ? extLink(v.posted_url, "↗", `class="btn" title="${t("Open listing")}"`) : ""}
         </div>
       </div>`;
     }
@@ -161,10 +161,10 @@
       const descText = () => f("description").value.trim() + (tags() ? `\n\n${tags()}` : "");
       card.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => {
         const what = b.dataset.copy;
-        if (what === "title") return copyText(f("title").value, "Title");
-        if (what === "description") return copyText(descText(), "Description");
+        if (what === "title") return copyText(f("title").value, t("Title copied"));
+        if (what === "description") return copyText(descText(), t("Description copied"));
         const price = f("price").value;
-        copyText(`${f("title").value}\n${price !== "" ? money(Number(price), item.currency) + "\n" : ""}\n${descText()}`, "Listing");
+        copyText(`${f("title").value}\n${price !== "" ? money(Number(price), item.currency) + "\n" : ""}\n${descText()}`, t("Listing copied"));
       }));
 
       const save = async (body, msg) => {
@@ -178,19 +178,19 @@
       card.querySelector("[data-save]").onclick = () => save({
         title: f("title").value, description: f("description").value, price: f("price").value,
         posted_url: f("posted_url").value, posted: f("posted").checked,
-      }, "Saved");
+      }, t("Saved"));
       f("posted").onchange = async () => {
         const ok = await save({ posted: f("posted").checked, posted_url: f("posted_url").value },
-          f("posted").checked ? `Marked as posted on ${m?.name || v.marketplace}` : "Marked as not posted");
+          f("posted").checked ? t("Marked as posted on {name}", { name: m?.name || v.marketplace }) : t("Marked as not posted"));
         if (!ok) { f("posted").checked = !f("posted").checked; return; }
         card.classList.toggle("posted", v.posted);
         const head = card.querySelector(".mp-head");
         head.querySelector(".badge.listed")?.remove();
-        if (v.posted) head.querySelector("h4").insertAdjacentHTML("afterend", `<span class="badge listed">posted</span>`);
+        if (v.posted) head.querySelector("h4").insertAdjacentHTML("afterend", `<span class="badge listed">${t("posted")}</span>`);
       };
     }
 
-    load().catch((err) => { panel.innerHTML = `<h3>Marketplace versions</h3><p class="error small">${esc(err.message)}</p>`; });
+    load().catch((err) => { panel.innerHTML = `<h3>${t("Marketplace versions")}</h3><p class="error small">${esc(err.message)}</p>`; });
   });
 
   // ---------------------------------------------------------- "posted on" badges in the item grid
@@ -204,7 +204,7 @@
         const ids = posted[card.dataset.id];
         const slot = card.querySelector(".body .small.muted");
         if (!ids?.length || !slot || slot.querySelector(".mp-posted")) return;
-        slot.insertAdjacentHTML("beforeend", ids.map((id) => `<span class="badge mp-posted" title="Posted on ${esc(label[id] || id)}">${esc(label[id] || id)}</span>`).join(""));
+        slot.insertAdjacentHTML("beforeend", ids.map((id) => `<span class="badge mp-posted" title="${t("Posted on {name}", { name: esc(label[id] || id) })}">${esc(label[id] || id)}</span>`).join(""));
       });
     } catch (err) {
       if (err.status !== 401) console.error(err);

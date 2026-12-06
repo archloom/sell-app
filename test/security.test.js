@@ -19,6 +19,7 @@ const PUBLIC_ROUTES = new Set([
   "POST /api/login",
   "POST /api/logout",
   "GET /api/me",
+  "GET /i18n.js", // interface dictionary: no private data
   "GET /api/public/items",
   "GET /api/public/items/:id",
   "POST /api/public/items/:id/inquiries",

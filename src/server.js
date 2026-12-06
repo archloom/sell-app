@@ -12,6 +12,9 @@ import {
 import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE, runHooks } from "./agents.js";
 import { startMarketplaceRun, MARKETPLACES, latestMpRun } from "./marketplaces.js";
 import { assertBudget, spendSummary } from "./spend.js";
+import { register as registerI18n } from "./i18n.js";
+import { register as registerSettings, publicPaymentMethods } from "./settings.js";
+import { makePretty, cutoutAvailable } from "./cutout.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
@@ -75,7 +78,7 @@ app.post("/api/login", (req, res) => {
   res.json({ ok: true });
 });
 app.post("/api/logout", (req, res) => { res.clearCookie("session"); res.json({ ok: true }); });
-app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? { ...agentConfig, spend: spendSummary() } : undefined }));
+app.get("/api/me", (req, res) => res.json({ admin: isAdmin(req), config: isAdmin(req) ? { ...agentConfig, spend: spendSummary(), cutout: cutoutAvailable() } : undefined }));
 
 // ------------------------------------------------------------------ uploads
 const upload = multer({
@@ -171,7 +174,7 @@ app.get("/api/public/items", (req, res) => {
 app.get("/api/public/items/:id", (req, res) => {
   const row = db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE id=? AND status IN ('listed','reserved','sold')`).get(req.params.id);
   if (!row) return res.status(404).json({ error: "Not found" });
-  res.json({ ...row, photos: photosFor(row.id) });
+  res.json({ ...row, photos: photosFor(row.id), payment: publicPaymentMethods() });
 });
 
 app.post("/api/public/items/:id/inquiries", publicPostLimit, (req, res) => {
@@ -261,6 +264,23 @@ app.delete("/api/photos/:id", requireAdmin, (req, res) => {
   db.prepare("DELETE FROM photos WHERE id=?").run(p.id);
   res.json({ ok: true });
 });
+
+// "Make it pretty": a copy of the photo with the background removed, on white, becomes the
+// cover. The original stays, so a bad cut-out can simply be deleted.
+app.post("/api/photos/:id/pretty", requireAdmin, wrap(async (req, res) => {
+  const p = db.prepare("SELECT * FROM photos WHERE id=?").get(req.params.id);
+  if (!p) return res.status(404).json({ error: "Not found" });
+  let jpeg;
+  try { jpeg = await makePretty(fs.readFileSync(path.join(UPLOAD_DIR, p.filename))); }
+  catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "The photo could not be improved" }); }
+  const filename = `${p.item_id}-${Date.now()}-${crypto.randomBytes(8).toString("hex")}.jpg`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, filename), jpeg);
+  db.transaction(() => {
+    db.prepare("UPDATE photos SET position=position+1 WHERE item_id=?").run(p.item_id);
+    db.prepare("INSERT INTO photos (item_id, filename, position) VALUES (?, ?, 0)").run(p.item_id, filename);
+  })();
+  res.json(getItem(p.item_id));
+}));
 
 // Make a photo the cover image (position 0).
 app.post("/api/photos/:id/cover", requireAdmin, (req, res) => {
@@ -367,9 +387,11 @@ app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
 
 registerMarketplaces(app, { requireAdmin, wrap, getItem, updateItem });
 registerChat(app, { requireAdmin, wrap, getItem, updateItem });
+registerSettings(app, { requireAdmin });
 registerPricing(app, { requireAdmin, wrap, getItem, updateItem });
 
 // ------------------------------------------------------------------ static
+registerI18n(app);
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));
 app.use(express.static(path.resolve("public")));
 app.get("/admin", (req, res) => res.sendFile(path.resolve("public/admin.html")));

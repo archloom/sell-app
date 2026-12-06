@@ -8,13 +8,16 @@
 
   const fmtTime = (s) => {
     const d = new Date(String(s).replace(" ", "T") + "Z");
-    return isNaN(d) ? s : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return isNaN(d) ? s : d.toLocaleString(I18N.lang === "es" ? "es-MX" : undefined, { dateStyle: "medium", timeStyle: "short" });
   };
+
+  // Item status words as shown to people (the value itself stays English: it is data).
+  const ITEM_STATUS = { draft: t("draft"), listed: t("listed"), reserved: t("reserved"), sold: t("sold"), archived: t("archived") };
 
   function bubble(m, currency) {
     return `<div class="msg ${m.sender === "buyer" ? "me" : "them"}" data-id="${m.id}">
-      <div class="bubble">${m.offer != null ? `<div class="offer-tag">${m.sender === "buyer" ? "Your offer" : "Seller's offer"}: ${money(m.offer, currency)}</div>` : ""}${esc(m.body)}</div>
-      <div class="meta">${m.sender === "buyer" ? "You" : "Seller"} · ${esc(fmtTime(m.created_at))}</div>
+      <div class="bubble">${m.offer != null ? `<div class="offer-tag">${m.sender === "buyer" ? t("Your offer") : t("Seller's offer")}: ${money(m.offer, currency)}</div>` : ""}${esc(m.body)}</div>
+      <div class="meta">${m.sender === "buyer" ? t("You") : t("Seller")} · ${esc(fmtTime(m.created_at))}</div>
     </div>`;
   }
 
@@ -24,14 +27,33 @@
       <div class="chat-item-row">
         <div class="chat-thumb" style="${item.photo ? `background-image:url('${esc(item.photo)}')` : ""}"></div>
         <div>
-          <div><b>${esc(item.title || "Item")}</b> ${item.status !== "listed" ? `<span class="badge ${esc(item.status)}">${esc(item.status)}</span>` : ""}</div>
+          <div><b>${esc(item.title || t("Item"))}</b> ${item.status !== "listed" ? `<span class="badge ${esc(item.status)}">${esc(ITEM_STATUS[item.status] || item.status)}</span>` : ""}</div>
           <div class="price">${money(item.price, item.currency)}</div>
-          <a class="small" href="/?item=${item.id}">View listing</a>
+          <a class="small" href="/?item=${item.id}">${t("View listing")}</a>
         </div>
-      </div>` : `<p class="muted">This item is no longer listed.</p>`;
+      </div>` : `<p class="muted">${t("This item is no longer listed.")}</p>`;
     $("#chat-banner").innerHTML =
-      c.status === "agreed" ? `<div class="chat-banner ok">Deal agreed${c.agreed_price != null ? ` at <b>${money(c.agreed_price, item?.currency)}</b>` : ""}. Use this chat to arrange the handover.</div>`
-      : c.status === "closed" ? `<div class="chat-banner closed">The seller has closed this conversation.</div>` : "";
+      c.status === "agreed" ? `<div class="chat-banner ok">${c.agreed_price != null
+        ? t("Deal agreed at <b>{price}</b>. Use this chat to arrange the handover.", { price: money(c.agreed_price, item?.currency) })
+        : t("Deal agreed. Use this chat to arrange the handover.")}</div>`
+      : c.status === "closed" ? `<div class="chat-banner closed">${t("The seller has closed this conversation.")}</div>` : "";
+    // How to pay: the seller's details arrive only once a price is agreed.
+    const p = info.payment;
+    if (p && (p.bank_clabe || p.payment_link || p.cash)) $("#chat-banner").innerHTML += `<div class="pay-box">
+      <h3>${t("How to pay")}</h3>
+      ${p.bank_clabe ? `<dl>
+        ${c.agreed_price != null ? `<dt>${t("Amount")}</dt><dd>${money(c.agreed_price, item?.currency)}</dd>` : ""}
+        ${p.bank_name ? `<dt>${t("Bank")}</dt><dd>${esc(p.bank_name)}</dd>` : ""}
+        ${p.bank_holder ? `<dt>${t("Account holder")}</dt><dd>${esc(p.bank_holder)}</dd>` : ""}
+        <dt>CLABE</dt><dd><span id="clabe">${esc(p.bank_clabe)}</span> <button type="button" class="ghost small" id="copy-clabe">${t("Copy CLABE")}</button></dd>
+        ${item ? `<dt>${t("Reference")}</dt><dd>${t("Item {id}", { id: item.id })}</dd>` : ""}
+      </dl>` : ""}
+      ${safeUrl(p.payment_link) ? `<p>${extLink(p.payment_link, t("Pay online ↗"), 'class="btn primary"')}</p>` : ""}
+      ${p.cash ? `<p class="small muted">${t("Cash on pickup is also accepted.")}</p>` : ""}
+      ${p.payment_notes ? `<p class="small">${esc(p.payment_notes)}</p>` : ""}
+    </div>`;
+    const copy = $("#copy-clabe");
+    if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(p.bank_clabe); toast(t("Copied")); } catch { /* select by hand */ } };
     const form = $("#reply");
     form.hidden = c.status === "closed";
     $(".offer-field", form).hidden = c.status !== "open";
@@ -41,7 +63,7 @@
     try {
       const data = await api(`${base}?after=${lastId}`);
       const statusChanged = !info || info.conversation.status !== data.conversation.status;
-      info = { ...data, messages: undefined };
+      info = { ...data, messages: undefined, payment: data.payment ?? info?.payment ?? null };
       if (statusChanged || !$("#chat-item").innerHTML) renderHeader();
       if (data.messages.length) {
         const thread = $("#thread");
@@ -56,7 +78,7 @@
     } catch (err) {
       if (err.status === 404) {
         clearInterval(timer);
-        $("main").innerHTML = `<div class="empty">This chat link is not valid. Check that you copied the whole address.</div>`;
+        $("main").innerHTML = `<div class="empty">${t("This chat link is not valid. Check that you copied the whole address.")}</div>`;
       }
     }
   }

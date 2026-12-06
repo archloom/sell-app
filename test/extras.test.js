@@ -1,0 +1,71 @@
+// Payment settings (private bank details), the white-background photo, and the Spanish interface.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import { startServer, api, login } from "./helpers.js";
+
+let server, cookie;
+before(async () => { server = await startServer(); cookie = await login(server); });
+after(async () => { await server?.stop(); });
+
+async function listedItem() {
+  const item = (await api(server, "/api/items", { method: "POST", cookie, body: { title: "Lamp", price: 500 } })).body;
+  await api(server, `/api/items/${item.id}/publish`, { method: "POST", cookie });
+  return item;
+}
+
+test("bank details are private until a price is agreed", async () => {
+  assert.equal((await api(server, "/api/settings")).status, 401);
+  const bad = await api(server, "/api/settings", { method: "PUT", cookie, body: { bank_clabe: "abc" } });
+  assert.equal(bad.status, 400);
+  const saved = await api(server, "/api/settings", { method: "PUT", cookie, body: { bank_name: "BBVA", bank_holder: "Ana P", bank_clabe: "0121 8000 1234 5678 90", cash_ok: false } });
+  assert.equal(saved.body.bank_clabe, "012180001234567890");
+
+  const item = await listedItem();
+  const pub = (await api(server, `/api/public/items/${item.id}`)).body;
+  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false });
+  assert.ok(!JSON.stringify(pub).includes("012180001234567890"), "the store page never shows the account");
+
+  const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "luis@example.com", message: "Hola", offer: 450 } });
+  const token = inq.body.chat_url.split("/").pop();
+  assert.equal((await api(server, `/api/public/chats/${token}`)).body.payment, null);
+
+  const conv = (await api(server, "/api/chats", { cookie })).body.find((c) => c.item_id === item.id);
+  const agreed = await api(server, `/api/chats/${conv.id}/accept`, { method: "POST", cookie, body: { price: 450 } });
+  assert.equal(agreed.status, 200, JSON.stringify(agreed.body));
+  const chat = (await api(server, `/api/public/chats/${token}`)).body;
+  assert.equal(chat.payment.bank_clabe, "012180001234567890");
+  assert.equal(chat.conversation.agreed_price, 450);
+});
+
+test("white background: adds a clean square copy as the cover and keeps the original", async () => {
+  // A dark object on a light textured background.
+  const object = await sharp({ create: { width: 300, height: 380, channels: 3, background: "#1c2a44" } }).png().toBuffer();
+  const photo = await sharp({ create: { width: 800, height: 800, channels: 3, background: "#d9c9a3" } })
+    .composite([{ input: object, gravity: "centre" }]).jpeg().toBuffer();
+  const fd = new FormData();
+  fd.append("photos", new Blob([photo], { type: "image/jpeg" }), "p.jpg");
+  const item = (await api(server, "/api/items", { method: "POST", cookie, body: fd })).body;
+  const r = await api(server, `/api/photos/${item.photos[0].id}/pretty`, { method: "POST", cookie });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.photos.length, 2);
+  assert.equal(r.body.photos[1].id, item.photos[0].id, "the original is kept, after the new cover");
+  const img = Buffer.from(await (await fetch(server.url + r.body.photos[0].url)).arrayBuffer());
+  const { data, info } = await sharp(img).raw().toBuffer({ resolveWithObject: true });
+  assert.equal(info.width, info.height);
+  assert.ok(data[0] > 240 && data[1] > 240 && data[2] > 240, "the corner is white");
+  const mid = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * 3;
+  assert.ok(data[mid] < 90, "the object is still in the middle");
+  assert.equal((await api(server, "/api/photos/1/pretty", { method: "POST" })).status, 401);
+});
+
+test("the interface follows the listing language", async () => {
+  const en = await (await fetch(server.url + "/i18n.js")).text();
+  assert.match(en, /"lang":"en"/);
+  const es = await startServer({ env: { LISTING_LANGUAGE: "Spanish" } });
+  try {
+    const js = await (await fetch(es.url + "/i18n.js")).text();
+    assert.match(js, /"lang":"es"/);
+    assert.match(js, /"Take a photo":"Tomar foto"/);
+  } finally { await es.stop(); }
+});

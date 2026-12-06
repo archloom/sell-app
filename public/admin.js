@@ -1,4 +1,8 @@
 const STATUSES = ["draft", "listed", "reserved", "sold", "archived"];
+// Visible names of the statuses (the values themselves stay in English: they are data).
+const STATUS_LABELS = { draft: t("draft"), listed: t("listed"), reserved: t("reserved"), sold: t("sold"), archived: t("archived") };
+const FILTER_LABELS = { all: t("All"), draft: t("Draft"), listed: t("Listed"), reserved: t("Reserved"), sold: t("Sold"), archived: t("Archived") };
+const CONFIDENCE_LABELS = { high: t("high confidence"), medium: t("medium confidence"), low: t("low confidence") };
 
 // Extension points for feature scripts (public/<feature>.js, loaded after this file):
 //   SellApp.editorPanels.push((modal, item) => { ... })  - add a panel to the item editor.
@@ -12,7 +16,8 @@ const state = { filter: "all", q: "", config: null };
 function spendText() {
   const s = state.config?.spend;
   if (!s) return "";
-  return ` · AI spend ≈ $${Number(s.spent_usd).toFixed(2)}${s.budget_usd ? ` of $${s.budget_usd}` : ""}`;
+  const spent = Number(s.spent_usd).toFixed(2);
+  return ` · ${s.budget_usd ? t("AI spend ≈ ${spent} of ${budget}", { spent, budget: s.budget_usd }) : t("AI spend ≈ ${spent}", { spent })}`;
 }
 let pollTimer = null;
 
@@ -49,7 +54,7 @@ window.addEventListener("unhandledrejection", (e) => {
   const err = e.reason;
   if (!err?.status) return;
   e.preventDefault();
-  if (err.status === 401) { if (!$("#app").hidden) showLogin("Your session has ended. Please log in again."); }
+  if (err.status === 401) { if (!$("#app").hidden) showLogin(t("Your session has ended. Please log in again.")); }
   else toast(err.message);
 });
 $("#logout").onclick = async () => { await api("/api/logout", { method: "POST" }); location.reload(); };
@@ -78,17 +83,17 @@ async function loadStats() {
   const s = await api("/api/stats");
   const c = s.currency;
   $("#stats").innerHTML = [
-    ["Listed", (s.byStatus.listed || 0) + (s.byStatus.reserved || 0)],
-    ["Drafts", s.byStatus.draft || 0],
-    ["Sold", s.byStatus.sold || 0],
-    ["Value listed", money(s.listedValue, c)],
-    ["Earned", money(s.soldTotal, c)],
-    ["Unread messages", s.unread],
+    [t("Listed"), (s.byStatus.listed || 0) + (s.byStatus.reserved || 0)],
+    [t("Drafts"), s.byStatus.draft || 0],
+    [t("Sold"), s.byStatus.sold || 0],
+    [t("Value listed"), money(s.listedValue, c)],
+    [t("Earned"), money(s.soldTotal, c)],
+    [t("Unread messages"), s.unread],
   ].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
   $("#unread-badge").innerHTML = s.unread ? `<span class="badge sold">${s.unread}</span>` : "";
 
   $("#status-filter").innerHTML = ["all", ...STATUSES].map((st) =>
-    `<button class="tab ${state.filter === st ? "active" : ""}" data-st="${st}">${st[0].toUpperCase() + st.slice(1)}</button>`).join(" ");
+    `<button class="tab ${state.filter === st ? "active" : ""}" data-st="${st}">${FILTER_LABELS[st]}</button>`).join(" ");
   document.querySelectorAll("#status-filter button").forEach((b) => (b.onclick = () => { state.filter = b.dataset.st; loadStats(); loadItems(); }));
 }
 
@@ -99,17 +104,17 @@ async function loadItems() {
   $("#items").innerHTML = items.map((i) => `
     <div class="card item" data-id="${i.id}" tabindex="0" role="button">
       <div class="thumb" style="${i.photos[0] ? `background-image:url('${i.photos[0].url}')` : ""}">
-        ${i.photos[0] ? "" : "No photo"}
-        <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
+        ${i.photos[0] ? "" : t("No photo")}
+        <span class="badge ${esc(i.status)}">${esc(STATUS_LABELS[i.status] || i.status)}</span>
       </div>
       <div class="body">
-        <p class="title">${esc(i.title || i.seller_notes || "Untitled item")}</p>
+        <p class="title">${esc(i.title || i.seller_notes || t("Untitled item"))}</p>
         <div class="price">${money(i.status === "sold" && i.sold_price != null ? i.sold_price : i.price, i.currency)}</div>
         <div class="small muted">
-          ${AI_BUSY.includes(i.ai_status) ? '<span class="badge ai">AI working…</span>' : ""}
-          ${i.status === "draft" && i.ai_status === "done" && i.title ? '<span class="badge ready">Ready to review</span>' : ""}
-          ${i.ai_status === "failed" && !i.title ? '<span class="badge failed">AI failed</span>' : ""}
-          ${i.unread ? `<span class="badge sold">${i.unread} new msg</span>` : ""}
+          ${AI_BUSY.includes(i.ai_status) ? `<span class="badge ai">${t("AI working…")}</span>` : ""}
+          ${i.status === "draft" && i.ai_status === "done" && i.title ? `<span class="badge ready">${t("Ready to review")}</span>` : ""}
+          ${i.ai_status === "failed" && !i.title ? `<span class="badge failed">${t("AI failed")}</span>` : ""}
+          ${i.unread ? `<span class="badge sold">${i.unread === 1 ? t("1 new msg") : t("{n} new msg", { n: i.unread })}</span>` : ""}
         </div>
       </div>
     </div>`).join("");
@@ -142,12 +147,14 @@ async function quickAdd(files) {
     try {
       const item = await api("/api/items", { method: "POST", body: fd });
       created++;
-      if (item.ai_error) problem = item.ai_error;
+      if (item.ai_error) problem = t(item.ai_error);
     } catch (err) { problem = err.message; }
   }
   zone.classList.remove("busy");
   $("input[type=file]", zone).value = "";
-  toast(problem || `${created} item${created === 1 ? "" : "s"} added. The AI is working on ${created === 1 ? "it" : "them"} (1–3 minutes).`);
+  toast(problem || (created === 1
+    ? t("1 item added. The AI is working on it (1–3 minutes).")
+    : t("{n} items added. The AI is working on them (1–3 minutes).", { n: created })));
   refresh();
 }
 dropzone($("#quick-add"), quickAdd);
@@ -164,19 +171,27 @@ function dropzone(root, onFiles) {
   dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
   dz.ondragleave = () => dz.classList.remove("over");
   dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); onFiles([...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"))); };
+  // Take a photo with the device camera (phones open the rear camera; computers show a file chooser).
+  const cam = document.createElement("div");
+  cam.className = "camera-row";
+  cam.innerHTML = `<button type="button" class="camera-btn">📸 ${t("Take a photo")}</button><input type="file" accept="image/*" capture="environment" hidden />`;
+  dz.after(cam);
+  const camInput = $("input", cam);
+  $("button", cam).onclick = () => camInput.click();
+  camInput.onchange = () => { onFiles([...camInput.files]); camInput.value = ""; };
 }
 
 $("#new-item").onclick = () => {
   let files = [];
   const m = openModal(`
-    <h2>New item</h2>
-    <p class="muted small">Add photos (front, back, labels/serial numbers, any damage) and anything you know. The AI agents will identify the item, research prices online, and write the listing.</p>
-    <div class="dropzone">📷 Click or drop photos here<input type="file" accept="image/*" multiple hidden /></div>
+    <h2>${t("New item")}</h2>
+    <p class="muted small">${t("Add photos (front, back, labels/serial numbers, any damage) and anything you know. The AI agents will identify the item, research prices online, and write the listing.")}</p>
+    <div class="dropzone">📷 ${t("Click or drop photos here")}<input type="file" accept="image/*" multiple hidden /></div>
     <div class="thumbs" id="previews"></div>
-    <label>What is it? Anything the buyer should know? (optional)</label>
-    <textarea id="notes" placeholder="e.g. Sony noise-cancelling headphones, bought 2023, small scratch on left cup, includes case and cable"></textarea>
-    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="run-ai" checked style="width:auto" /> Generate the listing with AI right away</label>
-    <p><button class="primary" id="create">Create item</button></p>`, { narrow: true });
+    <label>${t("What is it? Anything the buyer should know? (optional)")}</label>
+    <textarea id="notes" placeholder="${esc(t("e.g. Sony noise-cancelling headphones, bought 2023, small scratch on left cup, includes case and cable"))}"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="run-ai" checked style="width:auto" /> ${t("Generate the listing with AI right away")}</label>
+    <p><button class="primary" id="create">${t("Create item")}</button></p>`, { narrow: true });
 
   dropzone(m.el, (fs) => {
     files = files.concat(fs).slice(0, 12);
@@ -186,9 +201,9 @@ $("#new-item").onclick = () => {
   $("#create", m.el).onclick = async (e) => {
     const notes = $("#notes", m.el).value.trim();
     const runAi = $("#run-ai", m.el).checked;
-    if (runAi && !files.length && !notes) return toast("Add a photo or a description first");
+    if (runAi && !files.length && !notes) return toast(t("Add a photo or a description first"));
     e.target.disabled = true;
-    e.target.innerHTML = `<span class="spinner"></span> Uploading…`;
+    e.target.innerHTML = `<span class="spinner"></span> ${t("Uploading…")}`;
     const fd = new FormData();
     files.forEach((f) => fd.append("photos", f));
     fd.append("seller_notes", notes);
@@ -201,7 +216,7 @@ $("#new-item").onclick = () => {
     } catch (err) {
       toast(err.message);
       e.target.disabled = false;
-      e.target.textContent = "Create item";
+      e.target.textContent = t("Create item");
     }
   };
 };
@@ -215,38 +230,40 @@ async function openEditor(id) {
     <div class="two-col">
       <div>
         <div id="gal">${gallery(item.photos, { removable: true })}</div>
-        <p class="small muted" style="margin:6px 0">Click a thumbnail, then <a href="#" id="make-cover">make it the cover</a>.</p>
-        <div class="dropzone" style="padding:12px">+ Add photos<input type="file" accept="image/*" multiple hidden /></div>
-        ${item.inquiries.length ? `<div class="panel"><h3>Messages (${item.inquiries.length})</h3>
+        <p class="small muted" style="margin:6px 0">${t('Click a thumbnail, then <a href="#" id="make-cover">make it the cover</a>.')}</p>
+        ${state.config?.cutout && item.photos.length ? `<p style="margin:6px 0"><button type="button" class="ai" id="make-pretty">✨ ${t("White background")}</button>
+          <span class="small muted">${t("Cuts out the selected photo and makes it the cover. The original stays.")}</span></p>` : ""}
+        <div class="dropzone" style="padding:12px">${t("+ Add photos")}<input type="file" accept="image/*" multiple hidden /></div>
+        ${item.inquiries.length ? `<div class="panel"><h3>${t("Messages ({n})", { n: item.inquiries.length })}</h3>
           ${item.inquiries.map(inquiryHtml).join("")}</div>` : ""}
       </div>
       <form id="f">
         <div class="row">
-          <div style="flex:2"><label>Status</label><select name="status">${STATUSES.map((s) => `<option ${s === item.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
-          <div><label>Condition</label><select name="condition">${Object.entries(CONDITION_LABELS).map(([k, v]) => `<option value="${k}" ${k === item.condition ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+          <div style="flex:2"><label>${t("Status")}</label><select name="status">${STATUSES.map((s) => `<option value="${s}" ${s === item.status ? "selected" : ""}>${STATUS_LABELS[s]}</option>`).join("")}</select></div>
+          <div><label>${t("Condition")}</label><select name="condition">${Object.entries(CONDITION_LABELS).map(([k, v]) => `<option value="${k}" ${k === item.condition ? "selected" : ""}>${v}</option>`).join("")}</select></div>
         </div>
-        <label>Title</label><input name="title" value="${esc(item.title)}" maxlength="140" />
+        <label>${t("Title")}</label><input name="title" value="${esc(item.title)}" maxlength="140" />
         <div class="row">
-          <div><label>Price</label><input name="price" type="number" step="any" min="0" value="${item.price ?? ""}" /></div>
-          <div><label>Currency</label><input name="currency" value="${esc(item.currency)}" maxlength="3" /></div>
-          <div id="sold-wrap" ${item.status === "sold" ? "" : "hidden"}><label>Sold for</label><input name="sold_price" type="number" step="any" min="0" value="${item.sold_price ?? ""}" /></div>
+          <div><label>${t("Price")}</label><input name="price" type="number" step="any" min="0" value="${item.price ?? ""}" /></div>
+          <div><label>${t("Currency")}</label><input name="currency" value="${esc(item.currency)}" maxlength="3" /></div>
+          <div id="sold-wrap" ${item.status === "sold" ? "" : "hidden"}><label>${t("Sold for")}</label><input name="sold_price" type="number" step="any" min="0" value="${item.sold_price ?? ""}" /></div>
         </div>
-        ${item.price_low != null ? `<p class="small muted" style="margin:4px 0">AI market range: ${money(item.price_low, item.currency)} – ${money(item.price_high, item.currency)}</p>` : ""}
+        ${item.price_low != null ? `<p class="small muted" style="margin:4px 0">${t("AI market range: {low} – {high}", { low: money(item.price_low, item.currency), high: money(item.price_high, item.currency) })}</p>` : ""}
         <div class="row">
-          <div><label>Category</label><input name="category" value="${esc(item.category)}" /></div>
-          <div><label>Brand</label><input name="brand" value="${esc(item.brand)}" /></div>
-          <div><label>Model</label><input name="model" value="${esc(item.model)}" /></div>
+          <div><label>${t("Category")}</label><input name="category" value="${esc(item.category)}" /></div>
+          <div><label>${t("Brand")}</label><input name="brand" value="${esc(item.brand)}" /></div>
+          <div><label>${t("Model")}</label><input name="model" value="${esc(item.model)}" /></div>
         </div>
-        <label>Description</label><textarea name="description" rows="9">${esc(item.description)}</textarea>
-        <label>Keywords (comma separated)</label><input name="keywords" value="${esc(item.keywords.join(", "))}" />
-        <label>Private notes (only you see these; the AI reads them)</label><textarea name="seller_notes" rows="3">${esc(item.seller_notes)}</textarea>
+        <label>${t("Description")}</label><textarea name="description" rows="9">${esc(item.description)}</textarea>
+        <label>${t("Keywords (comma separated)")}</label><input name="keywords" value="${esc(item.keywords.join(", "))}" />
+        <label>${t("Private notes (only you see these; the AI reads them)")}</label><textarea name="seller_notes" rows="3">${esc(item.seller_notes)}</textarea>
         <div class="toolbar" style="margin-top:14px">
-          ${item.status === "draft" ? `<button type="button" class="primary" id="publish">Publish to my store</button>` : ""}
-          <button class="${item.status === "draft" ? "" : "primary"}" type="submit">Save</button>
-          <button type="button" id="copy">Copy listing text</button>
-          ${["listed", "reserved", "sold"].includes(item.status) ? `<a class="btn" href="/?item=${item.id}" target="_blank">Store page ↗</a>` : ""}
+          ${item.status === "draft" ? `<button type="button" class="primary" id="publish">${t("Publish to my store")}</button>` : ""}
+          <button class="${item.status === "draft" ? "" : "primary"}" type="submit">${t("Save")}</button>
+          <button type="button" id="copy">${t("Copy listing text")}</button>
+          ${["listed", "reserved", "sold"].includes(item.status) ? `<a class="btn" href="/?item=${item.id}" target="_blank">${t("Store page ↗")}</a>` : ""}
           <div style="flex:1"></div>
-          <button type="button" class="danger ghost" id="del">Delete</button>
+          <button type="button" class="danger ghost" id="del">${t("Delete")}</button>
         </div>
       </form>
     </div>
@@ -263,16 +280,25 @@ async function openEditor(id) {
     if (!files.length) return;
     const fd = new FormData();
     files.forEach((f) => fd.append("photos", f));
-    toast("Uploading…");
+    toast(t("Uploading…"));
     await api(`/api/items/${id}/photos`, { method: "POST", body: fd });
     m.close(); openEditor(id);
   });
   m.el.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async (e) => {
     e.stopPropagation();
-    if (!confirm("Delete this photo?")) return;
+    if (!confirm(t("Delete this photo?"))) return;
     await api(`/api/photos/${b.dataset.remove}`, { method: "DELETE" });
     m.close(); openEditor(id);
   }));
+  const pretty = $("#make-pretty", m.el);
+  if (pretty) pretty.onclick = async () => {
+    const active = $(".thumbs .t.active", m.el);
+    if (!active) return;
+    pretty.disabled = true;
+    pretty.textContent = t("Working…");
+    try { await api(`/api/photos/${active.dataset.id}/pretty`, { method: "POST" }); toast(t("Done. The new photo is the cover.")); m.close(); openEditor(id); }
+    catch (err) { toast(err.message); pretty.disabled = false; pretty.textContent = `✨ ${t("White background")}`; }
+  };
   $("#make-cover", m.el).onclick = async (e) => {
     e.preventDefault();
     const active = $(".thumbs .t.active", m.el);
@@ -286,7 +312,7 @@ async function openEditor(id) {
     e.preventDefault();
     try {
       await api(`/api/items/${id}`, { method: "PATCH", body: Object.fromEntries(new FormData(form)) });
-      toast("Saved");
+      toast(t("Saved"));
       refresh();
     } catch (err) { toast(err.message); }
   };
@@ -297,21 +323,21 @@ async function openEditor(id) {
       delete body.status;
       await api(`/api/items/${id}`, { method: "PATCH", body });
       await api(`/api/items/${id}/publish`, { method: "POST" });
-      toast("Published. It is now on your store page.");
+      toast(t("Published. It is now on your store page."));
       m.close();
       openEditor(id);
     } catch (err) { toast(err.message); }
   };
   $("#del", m.el).onclick = async () => {
-    if (!confirm("Delete this item, its photos and messages?")) return;
+    if (!confirm(t("Delete this item, its photos and messages?"))) return;
     await api(`/api/items/${id}`, { method: "DELETE" });
     m.close();
   };
   $("#copy", m.el).onclick = async () => {
     const f = Object.fromEntries(new FormData(form));
-    const text = `${f.title}\n${money(f.price, f.currency)}\nCondition: ${CONDITION_LABELS[f.condition]}\n\n${f.description}${f.keywords ? `\n\n${f.keywords.split(",").map((k) => "#" + k.trim().replace(/\s+/g, "")).join(" ")}` : ""}`;
+    const text = `${f.title}\n${money(f.price, f.currency)}\n${t("Condition")}: ${CONDITION_LABELS[f.condition]}\n\n${f.description}${f.keywords ? `\n\n${f.keywords.split(",").map((k) => "#" + k.trim().replace(/\s+/g, "")).join(" ")}` : ""}`;
     await navigator.clipboard.writeText(text);
-    toast("Copied - paste it into any marketplace");
+    toast(t("Copied - paste it into any marketplace"));
   };
 
   m.el.querySelectorAll("[data-read]").forEach((b) => (b.onclick = async () => {
@@ -340,21 +366,21 @@ function renderAi(m, item, run) {
 
   panel.innerHTML = `
     <div class="toolbar" style="margin:0">
-      <h3 style="margin:0">✨ AI listing assistant</h3>
-      <span class="small muted">${esc(state.config?.model || "")}${spendText()} · prices in ${esc(state.config?.currency || "")} · ${esc(state.config?.language || "")}</span>
+      <h3 style="margin:0">✨ ${t("AI listing assistant")}</h3>
+      <span class="small muted">${esc(state.config?.model || "")}${spendText()} · ${t("prices in {currency}", { currency: esc(state.config?.currency || "") })} · ${esc(state.config?.language || "")}</span>
     </div>
     ${run ? `<div class="steps">
-        <span class="step ${stepCls("researching")}">1. Identify & research prices ${run.status === "researching" || run.status === "queued" ? '<span class="spinner"></span>' : ""}</span>
-        <span class="step ${stepCls("writing")}">2. Write listing ${run.status === "writing" ? '<span class="spinner"></span>' : ""}</span>
-        <span class="step ${stepCls("done")}">3. Ready to review</span>
-      </div>` : `<p class="small muted">The research agent identifies your item from the photos and searches the web for comparable sold listings. The listing agent then writes the title and description and suggests a price.</p>`}
-    ${run?.status === "failed" ? `<p class="error">Failed: ${esc(run.error)}</p>` : ""}
-    ${busy ? `<p class="small muted">This usually takes 1–3 minutes. You can close this window; it keeps running.${run.auto ? " When it finishes, the item is filled in for you." : ""}</p>` : ""}
+        <span class="step ${stepCls("researching")}">${t("1. Identify & research prices")} ${run.status === "researching" || run.status === "queued" ? '<span class="spinner"></span>' : ""}</span>
+        <span class="step ${stepCls("writing")}">${t("2. Write listing")} ${run.status === "writing" ? '<span class="spinner"></span>' : ""}</span>
+        <span class="step ${stepCls("done")}">${t("3. Ready to review")}</span>
+      </div>` : `<p class="small muted">${t("The research agent identifies your item from the photos and searches the web for comparable sold listings. The listing agent then writes the title and description and suggests a price.")}</p>`}
+    ${run?.status === "failed" ? `<p class="error">${t("Failed: {error}", { error: esc(t(run.error || "")) })}</p>` : ""}
+    ${busy ? `<p class="small muted">${t("This usually takes 1–3 minutes. You can close this window; it keeps running.")}${run.auto ? " " + t("When it finishes, the item is filled in for you.") : ""}</p>` : ""}
     ${run?.result ? suggestionHtml(run, item) : ""}
-    ${run?.status === "writing" && run.research ? `<details open><summary>Research notes so far</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
+    ${run?.status === "writing" && run.research ? `<details open><summary>${t("Research notes so far")}</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
     <div class="row" style="align-items:flex-end;margin-top:10px">
-      <div style="flex:3"><label>Extra instructions (optional)</label><input id="extra" placeholder='e.g. "It is the 256GB version", "price to sell fast", "write it in Spanish"' /></div>
-      <div style="flex:1"><button class="ai" id="run-ai" ${busy ? "disabled" : ""} style="width:100%;justify-content:center">${run ? "Run again" : "Generate listing"}</button></div>
+      <div style="flex:3"><label>${t("Extra instructions (optional)")}</label><input id="extra" placeholder="${esc(t('e.g. "It is the 256GB version", "price to sell fast", "write it in Spanish"'))}" /></div>
+      <div style="flex:1"><button class="ai" id="run-ai" ${busy ? "disabled" : ""} style="width:100%;justify-content:center">${run ? t("Run again") : t("Generate listing")}</button></div>
     </div>`;
 
   $("#run-ai", panel).onclick = async (e) => {
@@ -370,14 +396,14 @@ function renderAi(m, item, run) {
     const qs = run.result.questions_for_seller;
     const answers = [...panel.querySelectorAll("[data-answer]")]
       .filter((i) => i.value.trim()).map((i) => `${qs[i.dataset.answer]} ${i.value.trim()}`).join("\n");
-    if (!answers) return toast("Type at least one answer first.");
+    if (!answers) return toast(t("Type at least one answer first."));
     answerRun.disabled = true;
     try {
       const newRun = await api(`/api/items/${item.id}/ai`, { method: "POST", body: { answers, auto: "replace" } });
       // Keep the open form in step, so saving it meanwhile does not drop the answers.
       const notes = $("[name=seller_notes]", m.el);
       if (notes) notes.value = [notes.value.trim(), answers].filter(Boolean).join("\n");
-      toast("Thanks. The AI is rewriting the listing with your answers.");
+      toast(t("Thanks. The AI is rewriting the listing with your answers."));
       renderAi(m, item, newRun);
     } catch (err) { toast(err.message); answerRun.disabled = false; }
   };
@@ -385,7 +411,7 @@ function renderAi(m, item, run) {
   panel.querySelectorAll("[data-apply]").forEach((b) => (b.onclick = async () => {
     const fields = { all: [], text: ["title", "description", "category", "brand", "model", "condition", "keywords"], price: ["price", "price_low", "price_high", "currency"] }[b.dataset.apply];
     await api(`/api/runs/${run.id}/apply`, { method: "POST", body: { fields } });
-    toast("Applied to item");
+    toast(t("Applied to item"));
     m.close();
     openEditor(item.id);
   }));
@@ -407,42 +433,42 @@ function suggestionHtml(run, item) {
   return `
     <div class="panel" style="background:#fff;margin-top:8px">
       <div class="toolbar" style="margin:0 0 6px">
-        <b>Suggestion</b>
-        <span class="badge ${r.confidence === "high" ? "listed" : r.confidence === "medium" ? "reserved" : "sold"}">${esc(r.confidence)} confidence</span>
-        ${run.applied ? '<span class="badge listed">applied</span>' : ""}
+        <b>${t("Suggestion")}</b>
+        <span class="badge ${r.confidence === "high" ? "listed" : r.confidence === "medium" ? "reserved" : "sold"}">${CONFIDENCE_LABELS[r.confidence] || t("{level} confidence", { level: esc(r.confidence) })}</span>
+        ${run.applied ? `<span class="badge listed">${t("applied")}</span>` : ""}
         <div style="flex:1"></div>
-        <button class="ai" data-apply="all">Apply all</button>
-        <button data-apply="text">Apply text only</button>
-        <button data-apply="price">Apply price only</button>
+        <button class="ai" data-apply="all">${t("Apply all")}</button>
+        <button data-apply="text">${t("Apply text only")}</button>
+        <button data-apply="price">${t("Apply price only")}</button>
       </div>
       <div class="pricebar">
-        <div><small>Suggested</small><b>${money(r.price_suggested, c)}</b></div>
-        <div><small>Quick sale</small><b>${money(r.quick_sale_price, c)}</b></div>
-        <div><small>Market range</small><b>${money(r.price_low, c)} – ${money(r.price_high, c)}</b></div>
+        <div><small>${t("Suggested")}</small><b>${money(r.price_suggested, c)}</b></div>
+        <div><small>${t("Quick sale")}</small><b>${money(r.quick_sale_price, c)}</b></div>
+        <div><small>${t("Market range")}</small><b>${money(r.price_low, c)} – ${money(r.price_high, c)}</b></div>
       </div>
-      <p class="small"><b>Why:</b> ${esc(r.pricing_rationale)}</p>
+      <p class="small"><b>${t("Why:")}</b> ${esc(r.pricing_rationale)}</p>
       <h3 style="margin-top:14px">${esc(r.title)}</h3>
       <p class="small muted">${esc(r.brand)} ${esc(r.model)} · ${esc(r.category)} · ${esc(CONDITION_LABELS[r.condition])}</p>
       <p class="desc small">${esc(r.description)}</p>
       <p class="small muted">${r.keywords.map((k) => `#${esc(k)}`).join(" ")}</p>
       <div class="extras small">
-        ${r.questions_for_seller?.length ? `<div class="answers"><h4>Optional: answer to sell faster</h4>
-          ${r.questions_for_seller.map((q, n) => `<label>${esc(q)}<input data-answer="${n}" placeholder="Short answer, or leave empty" /></label>`).join("")}
-          <button type="button" class="ai" id="answer-run">Update the listing with my answers</button></div>` : ""}
-        ${r.photo_tips?.length ? `<div><h4>Photos worth adding</h4><ul>${r.photo_tips.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
-        ${r.buyer_faq?.length ? `<div><h4>Questions buyers will ask</h4><dl>${r.buyer_faq.map((q) => `<dt>${esc(q.question)}</dt><dd>${esc(q.answer)}</dd>`).join("")}</dl></div>` : ""}
-        ${r.shipping_note || r.social_caption ? `<div>${r.shipping_note ? `<h4>Shipping</h4><p>${esc(r.shipping_note)}</p>` : ""}
-          ${r.social_caption ? `<h4>Caption to share</h4><p>${esc(r.social_caption)}</p>` : ""}</div>` : ""}
+        ${r.questions_for_seller?.length ? `<div class="answers"><h4>${t("Optional: answer to sell faster")}</h4>
+          ${r.questions_for_seller.map((q, n) => `<label>${esc(q)}<input data-answer="${n}" placeholder="${esc(t("Short answer, or leave empty"))}" /></label>`).join("")}
+          <button type="button" class="ai" id="answer-run">${t("Update the listing with my answers")}</button></div>` : ""}
+        ${r.photo_tips?.length ? `<div><h4>${t("Photos worth adding")}</h4><ul>${r.photo_tips.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+        ${r.buyer_faq?.length ? `<div><h4>${t("Questions buyers will ask")}</h4><dl>${r.buyer_faq.map((q) => `<dt>${esc(q.question)}</dt><dd>${esc(q.answer)}</dd>`).join("")}</dl></div>` : ""}
+        ${r.shipping_note || r.social_caption ? `<div>${r.shipping_note ? `<h4>${t("Shipping")}</h4><p>${esc(r.shipping_note)}</p>` : ""}
+          ${r.social_caption ? `<h4>${t("Caption to share")}</h4><p>${esc(r.social_caption)}</p>` : ""}</div>` : ""}
       </div>
-      ${r.comparables?.length ? `<details open><summary>Comparable listings (${r.comparables.length})</summary>
-        <table><tr><th>Listing</th><th>Price</th><th>Type</th><th>Source</th></tr>
+      ${r.comparables?.length ? `<details open><summary>${t("Comparable listings ({n})", { n: r.comparables.length })}</summary>
+        <table><tr><th>${t("Listing")}</th><th>${t("Price")}</th><th>${t("Type")}</th><th>${t("Source")}</th></tr>
         ${r.comparables.map((x) => `<tr><td>${extLink(x.url, x.title)}</td>
-          <td>${money(x.price, c)}</td><td>${x.sold ? "Sold" : "Asking"}</td><td>${esc(x.source)}</td></tr>`).join("")}
+          <td>${money(x.price, c)}</td><td>${x.sold ? t("Sold") : t("Asking")}</td><td>${esc(x.source)}</td></tr>`).join("")}
         </table></details>` : ""}
-      ${run.sources?.length ? `<details><summary>Pages the research agent searched (${run.sources.length})</summary><ul class="small">
+      ${run.sources?.length ? `<details><summary>${t("Pages the research agent searched ({n})", { n: run.sources.length })}</summary><ul class="small">
         ${run.sources.map((s) => `<li>${extLink(s.url, s.title || s.url)}</li>`).join("")}</ul></details>` : ""}
-      ${run.research ? `<details><summary>Full research notes</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
-      ${run.usage ? `<details><summary>Usage</summary><pre class="notes">${esc(JSON.stringify(run.usage, null, 2))}</pre></details>` : ""}
+      ${run.research ? `<details><summary>${t("Full research notes")}</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
+      ${run.usage ? `<details><summary>${t("Usage")}</summary><pre class="notes">${esc(JSON.stringify(run.usage, null, 2))}</pre></details>` : ""}
     </div>`;
 }
 
@@ -450,24 +476,24 @@ function suggestionHtml(run, item) {
 function inquiryHtml(q) {
   return `<div class="inq ${q.is_read ? "" : "unread"}" data-id="${q.id}">
     <div class="meta">${esc(q.name)} · <a href="${esc(/@/.test(q.contact) ? `mailto:${q.contact}` : `tel:${String(q.contact).replace(/[^\d+]/g, "")}`)}">${esc(q.contact)}</a> · ${esc(q.created_at)} UTC
-      ${q.offer != null ? ` · <b>Offer: ${money(q.offer, q.currency || "USD")}</b>` : ""}
-      ${q.item_title !== undefined ? ` · <a href="#" data-open="${q.item_id}">${esc(q.item_title || "item")}</a>` : ""}</div>
+      ${q.offer != null ? ` · <b>${t("Offer: {amount}", { amount: money(q.offer, q.currency || "USD") })}</b>` : ""}
+      ${q.item_title !== undefined ? ` · <a href="#" data-open="${q.item_id}">${esc(q.item_title || t("item"))}</a>` : ""}</div>
     <div class="desc">${esc(q.message)}</div>
-    <div>${q.is_read ? "" : `<button class="ghost small" data-read="${q.id}">Mark read</button>`}
-      ${q.item_title !== undefined ? `<button class="ghost small danger" data-delq="${q.id}">Delete</button>` : ""}</div>
+    <div>${q.is_read ? "" : `<button class="ghost small" data-read="${q.id}">${t("Mark read")}</button>`}
+      ${q.item_title !== undefined ? `<button class="ghost small danger" data-delq="${q.id}">${t("Delete")}</button>` : ""}</div>
   </div>`;
 }
 
 async function loadInquiries() {
   const list = await api("/api/inquiries");
   const root = $("#inquiries");
-  root.innerHTML = list.length ? list.map(inquiryHtml).join("") : `<div class="empty">No messages yet. Buyers can message you from the store page.</div>`;
+  root.innerHTML = list.length ? list.map(inquiryHtml).join("") : `<div class="empty">${t("No messages yet. Buyers can message you from the store page.")}</div>`;
   root.querySelectorAll("[data-read]").forEach((b) => (b.onclick = async () => {
     await api(`/api/inquiries/${b.dataset.read}`, { method: "PATCH", body: { is_read: true } });
     loadInquiries(); loadStats();
   }));
   root.querySelectorAll("[data-delq]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Delete this message?")) return;
+    if (!confirm(t("Delete this message?"))) return;
     await api(`/api/inquiries/${b.dataset.delq}`, { method: "DELETE" });
     loadInquiries(); loadStats();
   }));

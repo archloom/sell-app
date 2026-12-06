@@ -29,7 +29,7 @@ test("seller creates an item with photos, runs the AI listing, applies, edits an
     makeImage({ color: { r: 200, g: 200, b: 210 }, format: "png" }),
     makeImage({ width: 300, height: 500, color: { r: 90, g: 30, b: 160 } }),
   ]);
-  await modal.locator("input[type=file]").setInputFiles(photos.map((buffer, i) => ({
+  await modal.locator("input[type=file][multiple]").setInputFiles(photos.map((buffer, i) => ({
     name: `photo${i}.${i === 1 ? "png" : "jpg"}`, mimeType: i === 1 ? "image/png" : "image/jpeg", buffer,
   })));
   await assert.doesNotReject(modal.locator("#previews .t").nth(2).waitFor());

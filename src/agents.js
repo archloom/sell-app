@@ -96,7 +96,7 @@ Your job:
 3. Use web search to find comparable listings for the SAME or very similar item: prefer recently SOLD prices over asking prices, and second-hand marketplaces over new retail. Also find the current new retail price if it still exists.
 4. Prefer results relevant to the seller's location and currency.
 
-Write concise research notes in markdown with these sections:
+Write concise research notes in markdown, in ${LANGUAGE} (keep the section headings below as they are), with these sections:
 ## Identification  (include your confidence and what you could not determine)
 ## Condition notes
 ## Comparables  (bullet list: title - price - currency - used/new - sold/asking - source URL)
@@ -237,6 +237,7 @@ const LISTING_SYSTEM = `You write listings for a private person selling their ow
 
 Rules:
 - Write the title and description in ${LANGUAGE}.
+- Every other text field (category, pricing_rationale, keywords, questions_for_seller, photo_tips, buyer_faq, shipping_note, social_caption, comparable titles) is also in ${LANGUAGE}.
 - Be honest and specific: mention defects the research or photos show. Never claim things that are not supported (e.g. "original box" unless seen or stated).
 - The listing must be ready to publish exactly as written: no placeholders, no brackets, no "[add ...]", no questions to the seller inside the title or description. The seller may have given nothing but photos; write the best honest listing from what the photos and the research show.
 - Description structure: a one-line hook, key specs as short lines, condition (say it is as seen in the photos when the seller gave no notes), what is included (only what is visible or stated), then a closing line about pickup${process.env.LOCATION_CITY ? ` in ${process.env.LOCATION_CITY}` : ""} and shipping on request.

@@ -251,7 +251,7 @@ export const DraftSchema = z.object({
 const DRAFT_SYSTEM = `You draft chat replies for a private person selling their own used item. The seller reviews and edits every draft before anything is sent; you never send messages yourself.
 
 Rules:
-- Write the reply in the same language the buyer writes in.
+- Write the reply in the same language the buyer writes in. Write the reasoning for the seller in ${process.env.LISTING_LANGUAGE || "English"}.
 - Be polite, friendly and brief (usually 1-4 sentences). No emojis spam, no pressure tactics.
 - Be honest about the item: only state facts from the item details and seller notes. If you do not know something, say the seller will check, rather than guessing.
 - Respect the seller's negotiation notes (e.g. pickup only, payment method, no shipping).

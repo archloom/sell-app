@@ -10,16 +10,16 @@ async function load() {
 function render() {
   const q = $("#search").value.trim().toLowerCase();
   const shown = items.filter((i) => !q || `${i.title} ${i.description} ${i.brand} ${i.category}`.toLowerCase().includes(q));
-  $("#count").textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+  $("#count").textContent = items.length === 1 ? t("1 item") : t("{n} items", { n: items.length });
   $("#empty").hidden = shown.length > 0;
   $("#grid").innerHTML = shown.map((i) => `
     <div class="card item" data-id="${i.id}" tabindex="0" role="button">
       <div class="thumb" style="${i.photos[0] ? `background-image:url('${i.photos[0].url}')` : ""}">
-        ${i.photos[0] ? "" : "No photo"}
-        ${i.status === "reserved" ? '<span class="badge reserved">Reserved</span>' : ""}
+        ${i.photos[0] ? "" : t("No photo")}
+        ${i.status === "reserved" ? '<span class="badge reserved">${t("Reserved")}</span>' : ""}
       </div>
       <div class="body">
-        <p class="title">${esc(i.title || "Untitled")}</p>
+        <p class="title">${esc(i.title || t("Untitled"))}</p>
         <div class="price">${money(i.price, i.currency)}</div>
         <div class="muted small">${esc(CONDITION_LABELS[i.condition] || "")}${i.category ? " · " + esc(i.category) : ""}</div>
       </div>
@@ -32,14 +32,15 @@ function render() {
 
 async function openItem(id) {
   let item;
-  try { item = await api(`/api/public/items/${id}`); } catch { return toast("This item is no longer available"); }
+  try { item = await api(`/api/public/items/${id}`); } catch { return toast(t("This item is no longer available")); }
   history.replaceState(null, "", `?item=${id}`);
   const canAsk = item.status === "listed" || item.status === "reserved";
+  const pay = [item.payment?.transfer && t("bank transfer (SPEI)"), item.payment?.link && t("online payment link"), item.payment?.cash && t("cash on pickup")].filter(Boolean);
   const m = openModal(`
     <div class="two-col">
       <div>${gallery(item.photos)}</div>
       <div>
-        ${item.status !== "listed" ? `<span class="badge ${item.status}">${esc(item.status)}</span>` : ""}
+        ${item.status !== "listed" ? `<span class="badge ${item.status}">${esc(t(item.status))}</span>` : ""}
         <h2>${esc(item.title)}</h2>
         <div class="price" style="font-size:24px">${money(item.price, item.currency)}</div>
         <p class="muted small">${esc(CONDITION_LABELS[item.condition] || "")}
@@ -47,17 +48,18 @@ async function openItem(id) {
         <p class="desc">${esc(item.description)}</p>
         ${canAsk ? `
         <div class="panel">
-          <h3>Interested? Send a message</h3>
+          <h3>${t("Interested? Make an offer or ask a question")}</h3>
           <form id="ask">
             <div class="row">
-              <div><label>Your name</label><input name="name" required maxlength="100" /></div>
-              <div><label>Email or phone</label><input name="contact" required maxlength="200" /></div>
+              <div><label>${t("Your name")}</label><input name="name" required maxlength="100" autocomplete="name" /></div>
+              <div><label>${t("Email or phone")}</label><input name="contact" required maxlength="200" autocomplete="email" /></div>
             </div>
-            <label>Message</label>
-            <textarea name="message" required maxlength="3000">Hi! Is this still available?</textarea>
-            <label>Your offer (optional)</label>
-            <input name="offer" type="number" min="0" step="any" placeholder="${item.price ?? ""}" />
-            <p><button class="primary" type="submit">Send</button></p>
+            <label>${t("Your offer (optional)")}</label>
+            <input name="offer" type="number" min="0" step="any" inputmode="decimal" placeholder="${item.price ?? ""}" />
+            <label>${t("Message")}</label>
+            <textarea name="message" required maxlength="3000">${t("Hi! Is this still available?")}</textarea>
+            <p><button class="primary" type="submit">${t("Send")}</button></p>
+            ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${t("You get the payment details in your private chat once the seller accepts.")}</p>` : ""}
           </form>
         </div>` : ""}
       </div>
@@ -70,10 +72,9 @@ async function openItem(id) {
     try {
       const r = await api(`/api/public/items/${id}/inquiries`, { method: "POST", body: Object.fromEntries(new FormData(form)) });
       form.outerHTML = r.chat_url
-        ? `<p><b>Thanks! Your message was sent.</b> Follow the conversation and see the seller's replies here
-            (bookmark this private link, it is the only way back to your chat):</p>
-            <p><a class="btn primary" id="chat-link" href="${esc(safeUrl(r.chat_url))}">Open your chat ↗</a></p>`
-        : `<p><b>Thanks! Your message was sent.</b> The seller will contact you soon.</p>`;
+        ? `<p>${t("<b>Thanks! Your message was sent.</b> Follow the conversation and see the seller's replies here (bookmark this private link, it is the only way back to your chat):")}</p>
+            <p><a class="btn primary" id="chat-link" href="${esc(safeUrl(r.chat_url))}">${t("Open your chat ↗")}</a></p>`
+        : `<p>${t("<b>Thanks! Your message was sent.</b> The seller will contact you soon.")}</p>`;
     } catch (err) { toast(err.message); }
   };
 }

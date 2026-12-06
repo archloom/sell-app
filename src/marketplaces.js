@@ -252,7 +252,7 @@ For each requested marketplace, write a version tailored to that site's title li
 
 Rules:
 - Stay within each title limit (count every character including spaces). Put the most searchable words first.
-- Write each version in that marketplace's language.
+- Write each version in that marketplace's language. Write the notes for the seller in ${agentConfig.language}.
 - Be honest and specific: mention defects the item details or research notes show. Never claim anything not supported by them (e.g. "original box", "warranty", "barely used") unless stated.
 - Use only facts from the item details and research notes. Do not invent specs, model numbers or accessories.
 - No emoji spam, no ALL CAPS, no invented warranty, no prices in titles.

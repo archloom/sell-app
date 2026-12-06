@@ -244,7 +244,8 @@ Rules:
 - Prices are in ${agentConfig.currency}, plain numbers. Base the price ONLY on the research notes and the history given; never invent comparables.
 - Real offers from buyers are strong evidence of what the item is worth to buyers right now.
 - Avoid tiny changes (under ~5%) unless the evidence is strong; avoid repeated drops in quick succession.
-- If the evidence is weak, set confidence to "low" and say why.`;
+- If the evidence is weak, set confidence to "low" and say why.
+- Write every explanation for the seller in ${agentConfig.language}.`;
 
 function checkContext(item) {
   const s = itemPricingStats(item.id);

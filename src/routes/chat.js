@@ -6,6 +6,8 @@ import {
   publicPostLimit, effectiveFloor,
 } from "../chat.js";
 import { db, photosFor } from "../db.js";
+import { paymentInstructions } from "../settings.js";
+import { tr } from "../i18n.js";
 
 // Only these columns ever leave the server on the buyer side.
 const PUBLIC_ITEM_COLS = "id, title, price, currency, status, condition";
@@ -39,6 +41,8 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
       conversation: { buyer_name: conv.buyer_name, status: conv.status, agreed_price: conv.agreed_price, created_at: conv.created_at },
       item: item ? { ...item, photo: photosFor(item.id)[0]?.url ?? null } : null,
       messages: messagesFor(conv.id, after).map(publicMessage),
+      // How to pay: only for this buyer, and only after the seller agreed a price.
+      payment: conv.status === "agreed" ? paymentInstructions() : null,
     });
   });
 
@@ -93,7 +97,7 @@ export function register(app, { requireAdmin, wrap, getItem, updateItem }) {
       const price = parseOffer(req.body?.price) ?? latestOffer(conv.id, "buyer");
       if (price == null) throw new HttpError(400, "Enter the agreed price");
       if (item.min_price != null && price < item.min_price && !yes(req.body?.override_min)) {
-        throw new HttpError(409, `That is below your minimum price (${item.min_price}). Confirm to accept anyway.`);
+        throw new HttpError(409, tr("That is below your minimum price ({min}). Confirm to accept anyway.", { min: item.min_price }));
       }
       // All or nothing: if the optional message is invalid, the chat is not marked agreed.
       const updated = db.transaction(() => {

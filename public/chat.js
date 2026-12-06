@@ -5,9 +5,12 @@
 
   const fmtTime = (s) => {
     const d = new Date(String(s).replace(" ", "T") + "Z");
-    return isNaN(d) ? s : d.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+    return isNaN(d) ? s : d.toLocaleString(I18N.lang === "es" ? "es-MX" : undefined, { dateStyle: "short", timeStyle: "short" });
   };
   const STATUS_BADGE = { open: "listed", agreed: "reserved", closed: "draft" };
+  // Status words as shown to people (the values themselves stay English: they are data).
+  const CHAT_STATUS = { open: t("open"), agreed: t("agreed"), closed: t("closed") };
+  const ITEM_STATUS = { draft: t("draft"), listed: t("listed"), reserved: t("reserved"), sold: t("sold"), archived: t("archived") };
   const contactHref = (c) => (/@/.test(c) ? `mailto:${c}` : `tel:${c.replace(/[^\d+]/g, "")}`);
 
   // ------------------------------------------------------------ unread counters (tab + stats)
@@ -15,12 +18,12 @@
     let u;
     try { u = await api("/api/chats/unread"); } catch { return; }
     const tab = document.querySelector('nav .tab[data-view="chats"]');
-    if (tab) tab.innerHTML = `Chats ${u.messages ? `<span class="badge sold">${u.messages}</span>` : ""}`;
+    if (tab) tab.innerHTML = `${t("Chats")} ${u.messages ? `<span class="badge sold">${u.messages}</span>` : ""}`;
     const stats = $("#stats");
     if (stats && stats.children.length) {
       stats.querySelectorAll(".stat.chat-unread").forEach((el) => el.remove());
       stats.insertAdjacentHTML("beforeend",
-        `<div class="stat chat-unread"><div class="k">Unread chats</div><div class="v">${u.conversations}</div></div>`);
+        `<div class="stat chat-unread"><div class="k">${t("Unread chats")}</div><div class="v">${u.conversations}</div></div>`);
     }
   }
   // admin.js re-renders #stats on every refresh; add our card back each time.
@@ -35,14 +38,14 @@
   window.addEventListener("load", () => { watchStats(); setTimeout(() => { if (!$("#app").hidden) updateUnread(); }, 300); });
 
   // ------------------------------------------------------------ Chats tab
-  SellApp.tabs.push({ id: "chats", label: "Chats", render });
+  SellApp.tabs.push({ id: "chats", label: t("Chats"), render });
 
   async function render(root) {
     S.root = root;
     if (!root.querySelector(".chats-layout")) {
       root.innerHTML = `<div class="chats-layout">
         <div class="card chat-list" id="chat-list"></div>
-        <div class="card chat-thread" id="chat-thread"><div class="empty">Select a conversation</div></div>
+        <div class="card chat-thread" id="chat-thread"><div class="empty">${t("Select a conversation")}</div></div>
       </div>`;
     }
     await loadList();
@@ -60,21 +63,21 @@
     const list = await api("/api/chats");
     const el = $("#chat-list", S.root);
     if (!list.length) {
-      el.innerHTML = `<div class="empty">No chats yet. When a buyer messages you from the store, the conversation shows up here.</div>`;
+      el.innerHTML = `<div class="empty">${t("No chats yet. When a buyer messages you from the store, the conversation shows up here.")}</div>`;
       return;
     }
     el.innerHTML = list.map((c) => `
       <button class="chat-row ${c.id === S.selected ? "active" : ""} ${c.seller_unread ? "unread" : ""}" data-id="${c.id}">
         <div class="chat-row-top">
           <b>${esc(c.buyer_name)}</b>
-          ${c.seller_unread ? `<span class="badge sold">${c.seller_unread} new</span>` : ""}
-          <span class="badge ${STATUS_BADGE[c.status]}">${esc(c.status)}</span>
+          ${c.seller_unread ? `<span class="badge sold">${t("{n} new", { n: c.seller_unread })}</span>` : ""}
+          <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
           <span class="spacer"></span><span class="muted small">${esc(fmtTime(c.last_message_at))}</span>
         </div>
-        <div class="small chat-row-item">${esc(c.item_title || "Untitled item")} · ${money(c.item_price, c.currency)}</div>
-        <div class="small muted chat-row-last">${c.last_sender === "seller" ? "You: " : ""}${esc((c.last_body || "").slice(0, 120))}</div>
-        ${c.status === "agreed" ? `<div class="small"><b>Agreed: ${money(c.agreed_price, c.currency)}</b></div>`
-          : c.latest_offer != null ? `<div class="small"><b>Latest offer: ${money(c.latest_offer, c.currency)}</b> <span class="muted">(${c.latest_offer_by === "buyer" ? "buyer" : "you"})</span></div>` : ""}
+        <div class="small chat-row-item">${esc(c.item_title || t("Untitled item"))} · ${money(c.item_price, c.currency)}</div>
+        <div class="small muted chat-row-last">${c.last_sender === "seller" ? `${t("You:")} ` : ""}${esc((c.last_body || "").slice(0, 120))}</div>
+        ${c.status === "agreed" ? `<div class="small"><b>${t("Agreed: {price}", { price: money(c.agreed_price, c.currency) })}</b></div>`
+          : c.latest_offer != null ? `<div class="small"><b>${t("Latest offer: {price}", { price: money(c.latest_offer, c.currency) })}</b> <span class="muted">(${c.latest_offer_by === "buyer" ? t("buyer") : t("you")})</span></div>` : ""}
       </button>`).join("");
     el.querySelectorAll(".chat-row").forEach((b) => (b.onclick = () => {
       S.selected = Number(b.dataset.id);
@@ -86,15 +89,15 @@
 
   function messageHtml(m, currency) {
     return `<div class="msg ${m.sender === "seller" ? "me" : "them"}" data-id="${m.id}">
-      <div class="bubble">${m.offer != null ? `<div class="offer-tag">${m.sender === "buyer" ? "Buyer offers" : "Your offer"}: ${money(m.offer, currency)}</div>` : ""}${esc(m.body)}</div>
-      <div class="meta">${m.sender === "seller" ? "You" : "Buyer"} · ${esc(fmtTime(m.created_at))}${m.ai_drafted ? ' · <span class="badge ai">AI draft</span>' : ""}</div>
+      <div class="bubble">${m.offer != null ? `<div class="offer-tag">${m.sender === "buyer" ? t("Buyer offers") : t("Your offer")}: ${money(m.offer, currency)}</div>` : ""}${esc(m.body)}</div>
+      <div class="meta">${m.sender === "seller" ? t("You") : t("Buyer")} · ${esc(fmtTime(m.created_at))}${m.ai_drafted ? ` · <span class="badge ai">${t("AI draft")}</span>` : ""}</div>
     </div>`;
   }
 
   async function loadThread(id, { keepCompose = false } = {}) {
     let c;
     try { c = await api(`/api/chats/${id}`); } catch (err) {
-      if (err.status === 404) { S.selected = null; $("#chat-thread", S.root).innerHTML = `<div class="empty">Select a conversation</div>`; }
+      if (err.status === 404) { S.selected = null; $("#chat-thread", S.root).innerHTML = `<div class="empty">${t("Select a conversation")}</div>`; }
       return;
     }
     if (S.selected !== id) return; // user switched while loading
@@ -108,20 +111,20 @@
       <div class="chat-head">
         <div>
           <b>${esc(c.buyer_name)}</b> · <a href="${esc(contactHref(c.buyer_contact))}">${esc(c.buyer_contact)}</a>
-          <span class="badge ${STATUS_BADGE[c.status]}">${esc(c.status)}</span>
-          ${c.status === "agreed" ? `<b class="small">Agreed at ${money(c.agreed_price, cur)}</b>` : ""}
+          <span class="badge ${STATUS_BADGE[c.status]}">${esc(CHAT_STATUS[c.status] || c.status)}</span>
+          ${c.status === "agreed" ? `<b class="small">${t("Agreed at {price}", { price: money(c.agreed_price, cur) })}</b>` : ""}
           <div class="small">
-            <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || "Untitled item")}</a>
-            · asking ${money(c.item?.price, cur)}
-            · <span class="muted">your minimum: ${c.item?.min_price != null ? money(c.item.min_price, cur) : "not set"} (private)</span>
-            ${c.item?.status && c.item.status !== "listed" ? `<span class="badge ${esc(c.item.status)}">${esc(c.item.status)}</span>` : ""}
+            <a href="#" data-open-item="${c.item_id}">${esc(c.item?.title || t("Untitled item"))}</a>
+            · ${t("asking {price}", { price: money(c.item?.price, cur) })}
+            · <span class="muted">${t("your minimum: {price} (private)", { price: c.item?.min_price != null ? money(c.item.min_price, cur) : t("not set") })}</span>
+            ${c.item?.status && c.item.status !== "listed" ? `<span class="badge ${esc(c.item.status)}">${esc(ITEM_STATUS[c.item.status] || c.item.status)}</span>` : ""}
           </div>
         </div>
         <div class="toolbar" style="margin:0">
-          <button class="ghost small" data-act="copy-link" title="Copy the buyer's private chat link">Copy buyer link</button>
-          ${c.status === "closed" ? `<button class="small" data-act="reopen">Reopen</button>` : `<button class="small" data-act="close">Close chat</button>`}
-          ${c.status === "agreed" ? `<button class="small" data-act="reopen">Undo deal</button>` : ""}
-          <button class="ghost small danger" data-act="delete">Delete</button>
+          <button class="ghost small" data-act="copy-link" title="${t("Copy the buyer's private chat link")}">${t("Copy buyer link")}</button>
+          ${c.status === "closed" ? `<button class="small" data-act="reopen">${t("Reopen")}</button>` : `<button class="small" data-act="close">${t("Close chat")}</button>`}
+          ${c.status === "agreed" ? `<button class="small" data-act="reopen">${t("Undo deal")}</button>` : ""}
+          <button class="ghost small danger" data-act="delete">${t("Delete")}</button>
         </div>
       </div>`;
     const msgsHtml = c.messages.map((m) => messageHtml(m, cur)).join("");
@@ -142,13 +145,13 @@
       <div class="thread">${msgsHtml}</div>
       <div class="chat-compose">
         <div id="draft-info"></div>
-        <textarea id="reply-body" rows="4" maxlength="5000" placeholder="Write your reply…"></textarea>
+        <textarea id="reply-body" rows="4" maxlength="5000" placeholder="${t("Write your reply…")}"></textarea>
         <div class="toolbar" style="margin:8px 0 0">
-          <button class="ai" data-act="draft">✨ Draft reply with AI</button>
-          <div class="offer-field"><input id="reply-offer" type="number" min="0" step="any" placeholder="Counter price (optional)" /></div>
+          <button class="ai" data-act="draft">${t("✨ Draft reply with AI")}</button>
+          <div class="offer-field"><input id="reply-offer" type="number" min="0" step="any" placeholder="${t("Counter price (optional)")}" /></div>
           <div style="flex:1"></div>
-          <button data-act="accept">Accept offer</button>
-          <button class="primary" data-act="send">Send</button>
+          <button data-act="accept">${t("Accept offer")}</button>
+          <button class="primary" data-act="send">${t("Send")}</button>
         </div>
       </div>`;
     const thread = $(".thread", el);
@@ -163,7 +166,7 @@
     const b = el.querySelector('[data-act="accept"]');
     if (!b) return;
     b.hidden = c.status !== "open";
-    b.textContent = c.latest_buyer_offer != null ? `Accept ${money(c.latest_buyer_offer, c.item?.currency)}` : "Accept / agree price";
+    b.textContent = c.latest_buyer_offer != null ? t("Accept {price}", { price: money(c.latest_buyer_offer, c.item?.currency) }) : t("Accept / agree price");
   }
 
   function wireHead(el, c) {
@@ -175,17 +178,17 @@
     try {
       if (act === "copy-link") {
         await navigator.clipboard.writeText(location.origin + c.chat_url);
-        return toast("Buyer link copied");
+        return toast(t("Buyer link copied"));
       }
       if (act === "close" || act === "reopen") {
-        if (act === "close" && !confirm("Close this chat? The buyer will no longer be able to write.")) return;
+        if (act === "close" && !confirm(t("Close this chat? The buyer will no longer be able to write."))) return;
         await api(`/api/chats/${c.id}/status`, { method: "POST", body: { status: act === "close" ? "closed" : "open" } });
       }
       if (act === "delete") {
-        if (!confirm("Delete this conversation and all its messages?")) return;
+        if (!confirm(t("Delete this conversation and all its messages?"))) return;
         await api(`/api/chats/${c.id}`, { method: "DELETE" });
         S.selected = null;
-        $("#chat-thread", S.root).innerHTML = `<div class="empty">Select a conversation</div>`;
+        $("#chat-thread", S.root).innerHTML = `<div class="empty">${t("Select a conversation")}</div>`;
         await loadList();
         return updateUnread();
       }
@@ -198,16 +201,16 @@
     const box = $("#draft-info", el);
     const d = S.draft?.convId === c.id ? S.draft : null;
     if (!d) { box.innerHTML = ""; return; }
-    if (d.loading) { box.innerHTML = `<div class="draft-info"><span class="spinner"></span> Drafting a reply…</div>`; return; }
+    if (d.loading) { box.innerHTML = `<div class="draft-info"><span class="spinner"></span> ${t("Drafting a reply…")}</div>`; return; }
     if (d.error) { box.innerHTML = `<div class="draft-info error">${esc(d.error)}</div>`; return; }
     const r = d.draft;
-    const label = { answer: "Answer", counter: "Counter-offer", accept: "Accept offer", decline: "Decline" }[r.action];
+    const label = { answer: t("Answer"), counter: t("Counter-offer"), accept: t("Accept offer"), decline: t("Decline") }[r.action];
     box.innerHTML = `<div class="draft-info">
-      <span class="badge ai">AI draft</span> <b>${esc(label)}</b>
+      <span class="badge ai">${t("AI draft")}</span> <b>${esc(label)}</b>
       ${r.counter_price != null ? ` · ${money(r.counter_price, c.item?.currency)}` : ""}
-      <span class="muted"> · review and edit before sending - nothing has been sent</span>
-      <div class="small muted" style="margin-top:4px"><b>Why:</b> ${esc(r.reasoning)}</div>
-      ${r.action === "accept" ? `<div class="small" style="margin-top:4px">To close the deal, click <b>Accept</b> (you can send this text with it).</div>` : ""}
+      <span class="muted"> · ${t("review and edit before sending - nothing has been sent")}</span>
+      <div class="small muted" style="margin-top:4px"><b>${t("Why:")}</b> ${esc(r.reasoning)}</div>
+      ${r.action === "accept" ? `<div class="small" style="margin-top:4px">${t("To close the deal, click <b>Accept</b> (you can send this text with it).")}</div>` : ""}
     </div>`;
   }
 
@@ -218,7 +221,7 @@
       const c = S.detail;
       const act = b.dataset.act;
       if (act === "draft") {
-        if (body.value.trim() && !confirm("Replace what you have written with an AI draft?")) return;
+        if (body.value.trim() && !confirm(t("Replace what you have written with an AI draft?"))) return;
         b.disabled = true;
         S.draft = { convId: c.id, loading: true };
         renderDraftInfo(el, c);
@@ -236,10 +239,10 @@
       }
       if (act === "send") {
         const text = body.value.trim();
-        if (!text) return toast("Write a reply first");
+        if (!text) return toast(t("Write a reply first"));
         const price = offer.value === "" ? null : Number(offer.value);
         if (price != null && c.item?.min_price != null && price < c.item.min_price &&
-          !confirm(`Your counter price is below your minimum (${money(c.item.min_price, c.item.currency)}). Send anyway?`)) return;
+          !confirm(t("Your counter price is below your minimum ({price}). Send anyway?", { price: money(c.item.min_price, c.item.currency) }))) return;
         b.disabled = true;
         try {
           await api(`/api/chats/${c.id}/messages`, {
@@ -250,7 +253,7 @@
           renderDraftInfo(el, c);
           await loadThread(c.id, { keepCompose: true });
           loadList();
-          toast("Reply sent");
+          toast(t("Reply sent"));
         } catch (err) { toast(err.message); }
         b.disabled = false;
       }
@@ -263,16 +266,16 @@
     const draft = S.draft?.convId === c.id && S.draft.draft?.action === "accept" ? S.draft.draft : null;
     const price = draft?.counter_price ?? c.latest_buyer_offer ?? c.item?.price ?? "";
     const m = openModal(`
-      <h2>Accept offer</h2>
-      <p class="small muted">Marks this chat as agreed. ${esc(c.buyer_name)} sees the agreed price on their chat page.</p>
-      <label>Agreed price (${esc(cur)})</label>
+      <h2>${t("Accept offer")}</h2>
+      <p class="small muted">${t("Marks this chat as agreed. {name} sees the agreed price on their chat page.", { name: esc(c.buyer_name) })}</p>
+      <label>${t("Agreed price ({currency})", { currency: esc(cur) })}</label>
       <input id="acc-price" type="number" min="0" step="any" value="${esc(price)}" />
-      <p class="small muted" id="acc-floor">${c.item?.min_price != null ? `Your private minimum: ${money(c.item.min_price, cur)}` : ""}</p>
-      <label>Message to the buyer (optional, sent with the acceptance)</label>
+      <p class="small muted" id="acc-floor">${c.item?.min_price != null ? t("Your private minimum: {price}", { price: money(c.item.min_price, cur) }) : ""}</p>
+      <label>${t("Message to the buyer (optional, sent with the acceptance)")}</label>
       <textarea id="acc-msg" rows="3" maxlength="5000">${esc(typed || "")}</textarea>
       ${["listed", "draft"].includes(c.item?.status) ? `<label style="display:flex;gap:8px;align-items:center;color:var(--ink)">
-        <input type="checkbox" id="acc-reserve" checked style="width:auto" /> Mark the item as <b>reserved</b> in the store</label>` : ""}
-      <p><button class="primary" id="acc-go">Accept</button></p>`, { narrow: true });
+        <input type="checkbox" id="acc-reserve" checked style="width:auto" /> ${t("Mark the item as <b>reserved</b> in the store")}</label>` : ""}
+      <p><button class="primary" id="acc-go">${t("Accept")}</button></p>`, { narrow: true });
     $("#acc-go", m.el).onclick = async (e) => {
       const body = {
         price: $("#acc-price", m.el).value,
@@ -290,7 +293,7 @@
         }
         m.close();
         S.draft = null;
-        toast(body.reserve ? "Deal agreed - item marked reserved" : "Deal agreed");
+        toast(body.reserve ? t("Deal agreed - item marked reserved") : t("Deal agreed"));
         const compose = $("#chat-thread .chat-compose", S.root);
         if (compose && body.message) $("#reply-body", compose).value = "";
         await loadThread(c.id, { keepCompose: true });
@@ -307,35 +310,35 @@
     const panel = document.createElement("div");
     panel.className = "panel negotiation-panel";
     panel.innerHTML = `
-      <div class="toolbar" style="margin:0"><h3 style="margin:0">Negotiation (private)</h3>
-        <span class="small muted">Never shown to buyers. The AI reply assistant uses these.</span></div>
+      <div class="toolbar" style="margin:0"><h3 style="margin:0">${t("Negotiation (private)")}</h3>
+        <span class="small muted">${t("Never shown to buyers. The AI reply assistant uses these.")}</span></div>
       <div class="row">
-        <div style="flex:1"><label>Lowest price you accept (${esc(item.currency)})</label>
-          <input name="min_price" type="number" min="0" step="any" value="${item.min_price ?? ""}" placeholder="e.g. ${item.price != null ? Math.round(item.price * 0.85) : ""}" /></div>
-        <div style="flex:3"><label>Negotiation notes</label>
-          <input name="negotiation_notes" maxlength="1000" value="${esc(item.negotiation_notes || "")}" placeholder="e.g. pickup only, cash, can't ship" /></div>
+        <div style="flex:1"><label>${t("Lowest price you accept ({currency})", { currency: esc(item.currency) })}</label>
+          <input name="min_price" type="number" min="0" step="any" value="${item.min_price ?? ""}" placeholder="${t("e.g. {example}", { example: item.price != null ? Math.round(item.price * 0.85) : "" })}" /></div>
+        <div style="flex:3"><label>${t("Negotiation notes")}</label>
+          <input name="negotiation_notes" maxlength="1000" value="${esc(item.negotiation_notes || "")}" placeholder="${t("e.g. pickup only, cash, can't ship")}" /></div>
       </div>
       <div class="toolbar" style="margin:10px 0 0">
-        <button class="primary" data-save>Save negotiation settings</button>
+        <button class="primary" data-save>${t("Save negotiation settings")}</button>
         <span class="small muted" data-chats></span>
       </div>`;
     host.appendChild(panel);
     $("[data-save]", panel).onclick = async () => {
       const min = $('[name="min_price"]', panel).value;
-      if (min !== "" && item.price != null && Number(min) > item.price && !confirm("Your minimum is higher than the asking price. Save anyway?")) return;
+      if (min !== "" && item.price != null && Number(min) > item.price && !confirm(t("Your minimum is higher than the asking price. Save anyway?"))) return;
       try {
         await api(`/api/items/${item.id}`, {
           method: "PATCH",
           body: { min_price: min, negotiation_notes: $('[name="negotiation_notes"]', panel).value.trim() },
         });
-        toast("Negotiation settings saved");
+        toast(t("Negotiation settings saved"));
       } catch (err) { toast(err.message); }
     };
     api(`/api/chats?item_id=${item.id}`).then((list) => {
       if (!list.length) return;
       const unread = list.reduce((n, c) => n + c.seller_unread, 0);
       const el = $("[data-chats]", panel);
-      el.innerHTML = `${list.length} chat${list.length === 1 ? "" : "s"} about this item${unread ? ` (${unread} unread)` : ""} · <a href="#">open Chats</a>`;
+      el.innerHTML = `${list.length === 1 ? t("{n} chat about this item", { n: list.length }) : t("{n} chats about this item", { n: list.length })}${unread ? ` (${t("{n} unread", { n: unread })})` : ""} · <a href="#">${t("open Chats")}</a>`;
       $("a", el).onclick = (e) => {
         e.preventDefault();
         modal.close();

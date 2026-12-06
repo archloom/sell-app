@@ -288,3 +288,11 @@ Writes `backups/backup-<timestamp>/` with a consistent copy of the database (SQL
 - Schedule it daily, e.g. with cron on the host: `15 3 * * * cd /srv/sell-app && docker compose exec -T app node scripts/backup.js`.
 - Copy backups **off the server** too (e.g. `rsync`, `rclone` to object storage); a backup on the same disk does not survive losing the disk.
 - To restore: stop the app, replace `DATA_DIR/app.db` (delete any `app.db-wal` / `app.db-shm`) and `DATA_DIR/uploads/` with the copies from a backup folder, start the app.
+
+## Language, payments and photos
+
+- **Language:** set `LISTING_LANGUAGE=Spanish` (and `CURRENCY=MXN`, `LOCATION_COUNTRY=Mexico`) and both the AI text and the whole interface are in Spanish. `UI_LANGUAGE=es|en` overrides the interface only. Translations live in `public/i18n/es.*.json`; the pages are written in English and looked up with `t()`.
+- **Offers:** buyers send their name, email or phone and an offer from the store page, then follow the negotiation in a private chat.
+- **Payments:** under **Payments** in the dashboard, enter your bank, account holder and CLABE, and optionally a payment link (for example a Mercado Pago link). Buyers see these only in their private chat after you accept a price.
+- **Camera:** every photo box has a **Take a photo** button that opens the phone camera.
+- **White background:** in the item editor, **White background** cuts the item out of the selected photo and makes the result the cover; the original photo stays. It runs on the server with a small open model (`models/cutout.onnx`, U2-Net, Apache-2.0), with no external service.

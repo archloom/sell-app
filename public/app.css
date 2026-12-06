@@ -160,3 +160,10 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-
 .answers label { display: block; margin: 6px 0; font-weight: 500; }
 .answers input { margin-top: 3px; }
 .answers button { margin-top: 6px; }
+.camera-row { margin: 8px 0 0; }
+.camera-btn { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
+@media (min-width: 900px) and (hover: hover) { .camera-btn { width: auto; padding: 8px 14px; font-size: 14px; } }
+.pay-box { border: 1px solid var(--accent); border-radius: 10px; padding: 12px 14px; margin: 12px 0; background: #f2f8f4; }
+.pay-box h3 { margin: 0 0 6px; }
+.pay-box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.pay-box dd { margin: 0; font-weight: 600; word-break: break-all; }

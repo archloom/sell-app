@@ -127,7 +127,7 @@ test("prices: 0, empty, EUR and COP; items with no photos and with 12 photos", a
   // New item dialog: 13 photos picked, 12 kept (the server's limit).
   await page.locator("#new-item").click();
   const imgs = await Promise.all(Array.from({ length: 13 }, (_, i) => makeImage({ width: 60, height: 60, color: { r: i * 15, g: 50, b: 50 } })));
-  await page.locator(".modal input[type=file]").setInputFiles(imgs.map((buffer, i) => ({ name: `p${i}.jpg`, mimeType: "image/jpeg", buffer })));
+  await page.locator(".modal input[type=file][multiple]").setInputFiles(imgs.map((buffer, i) => ({ name: `p${i}.jpg`, mimeType: "image/jpeg", buffer })));
   await page.locator(".modal #previews .t").nth(11).waitFor();
   assert.equal(await page.locator(".modal #previews .t").count(), 12);
   await page.locator(".modal #run-ai").uncheck();

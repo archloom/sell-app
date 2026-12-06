@@ -10,7 +10,10 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 make g++ \
  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# onnxruntime (photo background removal): CPU only, and only the Linux binaries are kept.
+ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+RUN npm ci --omit=dev && npm cache clean --force \
+ && rm -rf node_modules/onnxruntime-node/bin/napi-v*/darwin node_modules/onnxruntime-node/bin/napi-v*/win32
 
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
@@ -22,6 +25,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
 COPY src ./src
 COPY public ./public
+COPY models ./models
 COPY scripts ./scripts
 # Run as the unprivileged "node" user (uid 1000) that ships with the official image.
 RUN mkdir -p /data /backups && chown node:node /data /backups
