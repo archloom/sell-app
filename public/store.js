@@ -30,12 +30,25 @@ function render() {
   });
 }
 
+// Count interest (a view, a tap on WhatsApp) without asking the buyer for anything.
+function interest(id, kind) {
+  try {
+    const key = `seen-${kind}-${id}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    fetch(`/api/public/items/${id}/interest?kind=${kind}`, { method: "POST", keepalive: true }).catch(() => {});
+  } catch { /* private mode: skip */ }
+}
+
 async function openItem(id) {
   let item;
   try { item = await api(`/api/public/items/${id}`); } catch { return toast(t("This item is no longer available")); }
   history.replaceState(null, "", `?item=${id}`);
   const canAsk = item.status === "listed" || item.status === "reserved";
   const wa = item.payment?.whatsapp;
+  const mp = item.payment?.online || item.payment?.link;
+  const waQuick = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(`${t("Hi! I'm interested in: {title} ({price})", { title: item.title, price: money(item.price, item.currency) })}\n${location.origin}/?item=${id}`)}` : "";
+  interest(id, "view");
   const pay = [item.payment?.transfer && t("bank transfer (SPEI)"), item.payment?.link && t("online payment link"), item.payment?.cash && t("cash on pickup")].filter(Boolean);
   const m = openModal(`
     <div class="two-col">
@@ -46,10 +59,12 @@ async function openItem(id) {
         <div class="price" style="font-size:24px">${money(item.price, item.currency)}</div>
         <p class="muted small">${esc(CONDITION_LABELS[item.condition] || "")}
           ${item.brand ? " · " + esc(item.brand) : ""}${item.model ? " " + esc(item.model) : ""}</p>
+        ${mp ? `<p class="pay-pill">💳 ${t("Pay with Mercado Pago: credit or debit card")}${item.payment.msi ? ` · <b>${t("months without interest with participating cards")}</b>` : ""}</p>` : ""}
         <p class="desc">${esc(item.description)}</p>
         ${canAsk ? `
         <div class="panel">
-          <h3>${t("Interested? Make an offer or ask a question")}</h3>
+          ${wa ? `<a class="btn primary big" id="wa-quick" target="_blank" rel="noopener" href="${esc(waQuick)}">💬 ${t("Ask on WhatsApp")}</a>
+            <details id="offer-box"><summary>${t("Make an offer")}</summary>` : `<h3>${t("Interested? Make an offer or ask a question")}</h3>`}
           <form id="ask">
             <div class="row">
               <div><label>${t("Your name")}</label><input name="name" required maxlength="100" autocomplete="name" /></div>
@@ -64,12 +79,15 @@ async function openItem(id) {
             ${item.payment?.online ? `<p class="small muted">${t("Buy now: pay the full price online with Mercado Pago. Or send an offer and pay once the seller accepts.")}</p>` : ""}
             ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${t("You get the payment details in your private chat once the seller accepts.")}</p>` : ""}
           </form>
+          ${wa ? "</details>" : ""}
         </div>` : ""}
       </div>
     </div>`);
   m.root.addEventListener("closed", () => history.replaceState(null, "", location.pathname));
   wireGallery(m.el);
   const form = $("#ask", m.el);
+  const quick = $("#wa-quick", m.el);
+  if (quick) quick.addEventListener("click", () => interest(id, "whatsapp"));
   const buy = $("#buy-now", m.el);
   if (buy) buy.onclick = async () => {
     const f = new FormData(form);

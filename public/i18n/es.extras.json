@@ -90,5 +90,13 @@
  "Keep this page's address private: it shows your offer and how to pay.": "No compartas la dirección de esta página: muestra tu oferta y cómo pagar.",
  "The conversation is on WhatsApp. Here you only accept the offer or set the agreed price.": "La conversación es por WhatsApp. Aquí solo aceptas la oferta o pones el precio acordado.",
  "Agreed price (optional)": "Precio acordado (opcional)",
- "Offers": "Ofertas"
+ "Offers": "Ofertas",
+ "Pay with Mercado Pago: credit or debit card": "Paga con Mercado Pago: tarjeta de crédito o débito",
+ "months without interest with participating cards": "meses sin intereses con tarjetas participantes",
+ "Ask on WhatsApp": "Preguntar por WhatsApp",
+ "Make an offer": "Hacer una oferta",
+ "Hi! I'm interested in: {title} ({price})": "¡Hola! Me interesa: {title} ({price})",
+ "People who opened it · taps on WhatsApp": "Personas que lo abrieron · toques en WhatsApp",
+ "Tell buyers they can pay with Mercado Pago in months without interest": "Avisar a los compradores que pueden pagar con Mercado Pago a meses sin intereses",
+ "You can pay with Mercado Pago (card, months without interest with participating cards), bank transfer or cash.": "Puedes pagar con Mercado Pago (tarjeta, meses sin intereses con tarjetas participantes), transferencia o efectivo."
 }

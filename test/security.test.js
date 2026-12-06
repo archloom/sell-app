@@ -23,6 +23,7 @@ const PUBLIC_ROUTES = new Set([
   "GET /api/public/items",
   "GET /api/public/items/:id",
   "POST /api/public/items/:id/inquiries",
+  "POST /api/public/items/:id/interest", // anonymous view / WhatsApp tap counter
   "GET /chat/:token",
   "GET /api/public/chats/:token",
   "POST /api/public/chats/:token/messages",

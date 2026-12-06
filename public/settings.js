@@ -21,6 +21,7 @@ $("#pay-settings").onclick = async () => {
       <input name="payment_link" type="url" maxlength="300" value="${esc(s.payment_link)}" placeholder="https://mpago.la/…" />
       <p class="small muted">${t("For example a Mercado Pago payment link. The buyer gets a button to open it.")}</p>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" name="cash_ok" style="width:auto" ${s.cash_ok === "1" ? "checked" : ""} /> ${t("I also accept cash on pickup")}</label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" name="msi" style="width:auto" ${s.msi === "1" ? "checked" : ""} /> ${t("Tell buyers they can pay with Mercado Pago in months without interest")}</label>
       <label>${t("Note for the buyer (optional)")}</label>
       <textarea name="payment_notes" rows="2" maxlength="500" placeholder="${esc(t("e.g. Send the receipt in this chat"))}">${esc(s.payment_notes)}</textarea>
       <p><button class="primary" type="submit">${t("Save")}</button></p>
@@ -46,6 +47,7 @@ $("#pay-settings").onclick = async () => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.target));
     body.cash_ok = e.target.cash_ok.checked;
+    body.msi = e.target.msi.checked;
     try { const saved = await api("/api/settings", { method: "PUT", body }); if (state.config) state.config.whatsapp = saved.whatsapp; toast(t("Saved")); m.close(); }
     catch (err) { toast(err.message); }
   };

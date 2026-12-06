@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   db, UPLOAD_DIR, ITEM_FIELDS, STATUSES, CONDITIONS,
-  hydrateItem, hydrateRun, photosFor,
+  hydrateItem, hydrateRun, photosFor, addColumn,
 } from "./db.js";
 import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE, runHooks } from "./agents.js";
 import { startMarketplaceRun, MARKETPLACES, latestMpRun } from "./marketplaces.js";
@@ -176,6 +176,24 @@ app.get("/api/public/items/:id", (req, res) => {
   const row = db.prepare(`SELECT ${PUBLIC_COLS} FROM items WHERE id=? AND status IN ('listed','reserved','sold')`).get(req.params.id);
   if (!row) return res.status(404).json({ error: "Not found" });
   res.json({ ...row, photos: photosFor(row.id), payment: { ...publicPaymentMethods(), online: paymentsEnabled() && row.status === "listed" && row.price > 0 } });
+});
+
+// Interest tracking without asking the buyer for anything: how many people opened the item
+// and how many tapped the WhatsApp button. One count per visitor and item every 30 minutes.
+addColumn("items", "views", "INTEGER NOT NULL DEFAULT 0");
+addColumn("items", "wa_clicks", "INTEGER NOT NULL DEFAULT 0");
+const seenInterest = new Map();
+app.post("/api/public/items/:id/interest", (req, res) => {
+  const col = { view: "views", whatsapp: "wa_clicks" }[req.body?.kind ?? req.query.kind];
+  const id = Number(req.params.id);
+  if (!col || !Number.isInteger(id)) return res.status(400).json({ error: "Not found" });
+  const key = `${req.ip}|${id}|${col}`, now = Date.now();
+  if (seenInterest.size > 20000) seenInterest.clear();
+  if (!(now - (seenInterest.get(key) ?? 0) < 30 * 60 * 1000)) {
+    seenInterest.set(key, now);
+    db.prepare(`UPDATE items SET ${col}=${col}+1 WHERE id=? AND status IN ('listed','reserved')`).run(id);
+  }
+  res.status(204).end();
 });
 
 app.post("/api/public/items/:id/inquiries", publicPostLimit, (req, res) => {

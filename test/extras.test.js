@@ -23,7 +23,7 @@ test("bank details are private until a price is agreed", async () => {
 
   const item = await listedItem();
   const pub = (await api(server, `/api/public/items/${item.id}`)).body;
-  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "" });
+  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "", msi: true });
   assert.ok(!JSON.stringify(pub).includes("012180001234567890"), "the store page never shows the account");
 
   const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "luis@example.com", message: "Hola", offer: 450 } });
@@ -83,4 +83,14 @@ test("WhatsApp number: saved with country code and handed to the store and the b
   assert.equal((await api(server, `/api/public/chats/${tok}/messages`, { method: "POST", body: { body: "hola" } })).status, 403, "the website chat is off");
   await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "" } });
   assert.equal((await api(server, `/api/public/chats/${tok}/messages`, { method: "POST", body: { body: "hola" } })).status, 201, "and back on without a number");
+});
+
+test("interest is counted once per visitor: views and WhatsApp taps show on the seller's list only", async () => {
+  const item = await listedItem();
+  for (let n = 0; n < 3; n++) assert.equal((await api(server, `/api/public/items/${item.id}/interest?kind=view`, { method: "POST" })).status, 204);
+  await api(server, `/api/public/items/${item.id}/interest`, { method: "POST", body: { kind: "whatsapp" } });
+  assert.equal((await api(server, `/api/public/items/${item.id}/interest?kind=nope`, { method: "POST" })).status, 400);
+  const mine = (await api(server, "/api/items", { cookie })).body.find((i) => i.id === item.id);
+  assert.deepEqual([mine.views, mine.wa_clicks], [1, 1]);
+  assert.equal((await api(server, `/api/public/items/${item.id}`)).body.views, undefined);
 });

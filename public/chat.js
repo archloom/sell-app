@@ -188,6 +188,7 @@
           t("Hi {name}! About: {title}", { name: c.buyer_name, title: c.item?.title || "" }),
           c.status === "agreed" ? t("I accept {price}. You can see how to pay here:", { price: money(c.agreed_price, c.item?.currency) }) : t("Your order page:"),
           location.origin + c.chat_url,
+          t("You can pay with Mercado Pago (card, months without interest with participating cards), bank transfer or cash."),
         ];
         window.open(`https://wa.me/${waNumber(c.buyer_contact)}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
         return;
