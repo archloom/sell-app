@@ -291,7 +291,7 @@ Writes `backups/backup-<timestamp>/` with a consistent copy of the database (SQL
 
 ## Language, payments and photos
 
-- **Language:** set `LISTING_LANGUAGE=Spanish` (and `CURRENCY=MXN`, `LOCATION_COUNTRY=Mexico`) and both the AI text and the whole interface are in Spanish. `UI_LANGUAGE=es|en` overrides the interface only. Translations live in `public/i18n/es.*.json`; the pages are written in English and looked up with `t()`.
+- **Language:** set `LISTING_LANGUAGE=Spanish` (and `CURRENCY=MXN`, `LOCATION_COUNTRY=MX`) and both the AI text and the whole interface are in Spanish. `UI_LANGUAGE=es|en` overrides the interface only. Translations live in `public/i18n/es.*.json`; the pages are written in English and looked up with `t()`.
 - **Offers:** buyers send their name, email or phone and an offer from the store page, then follow the negotiation in a private chat.
 - **Payments:** under **Payments** in the dashboard, enter your bank, account holder and CLABE, and optionally a payment link (for example a Mercado Pago link). Buyers see these only in their private chat after you accept a price.
 - **Camera:** every photo box has a **Take a photo** button that opens the phone camera.

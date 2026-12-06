@@ -52,10 +52,10 @@ function locationText() {
 }
 
 function userLocation() {
-  if (!process.env.LOCATION_COUNTRY) return undefined;
+  if (!/^[A-Za-z]{2}$/.test(process.env.LOCATION_COUNTRY || "")) return undefined; // web search only takes a 2-letter code
   return {
     type: "approximate",
-    country: process.env.LOCATION_COUNTRY, // 2-letter code, e.g. "US", "CO", "MX"
+    country: process.env.LOCATION_COUNTRY.toUpperCase(), // 2-letter code, e.g. "US", "CO", "MX"
     ...(process.env.LOCATION_CITY && { city: process.env.LOCATION_CITY }),
     ...(process.env.LOCATION_REGION && { region: process.env.LOCATION_REGION }),
   };
