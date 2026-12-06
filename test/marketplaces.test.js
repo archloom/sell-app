@@ -303,7 +303,7 @@ test("the request: model, structured output, no forbidden sampling params, resea
       return fakeMessage({ content: [{ type: "text", text: JSON.stringify({
         title: "Trek FX 3", description: "d", category: "Bikes", brand: "Trek", model: "FX 3", condition: "good",
         currency: "USD", price_suggested: 450, price_low: 400, price_high: 500, quick_sale_price: 420,
-        pricing_rationale: "r", confidence: "medium", keywords: [], comparables: [], questions_for_seller: [],
+        pricing_rationale: "r", confidence: "medium", keywords: [], comparables: [], questions_for_seller: [], photo_tips: [], buyer_faq: [], shipping_note: "", social_caption: "",
       }) }] });
     }
     return versionsReply(b);

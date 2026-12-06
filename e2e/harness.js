@@ -55,7 +55,7 @@ export const LISTING = {
     { title: "Sony WH-1000XM4 black, used", price: 175, sold: true, source: "eBay", url: "https://example.com/sold-1" },
     { title: "WH1000XM4 like new", price: 210, sold: false, source: "Facebook", url: "https://example.com/ask-1" },
   ],
-  questions_for_seller: ["Does the battery still last 25+ hours?"],
+  questions_for_seller: ["Does the battery still last 25+ hours?"], photo_tips: [], buyer_faq: [], shipping_note: "", social_caption: "",
 };
 
 export const RESEARCH_TEXT = "## Identification\nSony WH-1000XM4 (high confidence)\n## Price analysis\nSold: $150-220";

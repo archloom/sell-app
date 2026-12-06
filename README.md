@@ -7,7 +7,8 @@ A small web app to sell your personal items:
 - **AI listing agents** (Claude):
   1. **Research agent:** looks at your photos and notes, identifies the exact item (brand, model, variant, condition), then **searches the web** for comparable listings and sold prices near you.
   2. **Listing agent:** writes the title, description, category, keywords and a **price range**: suggested, quick-sale, low and high, with the reasoning and links to the comparables it used.
-  You review the suggestion and click **Apply all**, **Apply text only**, or **Apply price only**.
+  3. **Autopilot:** drop the photos of an item on the dashboard and that is all. When the agents finish (1-3 minutes) the item is already filled in (title, description, condition, category, price and price range) and a version for each marketplace is written. The listing also comes with likely buyer questions and answers, photos worth adding, a shipping note and a caption to share. You review it and click **Publish to my store**. Nothing is published without you, and anything you typed yourself is kept.
+  Running the AI again from an item (**Run again**) shows a suggestion to review, with **Apply all**, **Apply text only** or **Apply price only**.
 - **Database:** SQLite (`data/app.db`). Photos are resized and stored in `data/uploads/`.
 
 ## Run it
@@ -21,7 +22,7 @@ cp .env.example .env      # then edit .env
 npm start
 ```
 
-Open http://localhost:3000/admin, log in with `ADMIN_PASSWORD`, and click **+ New item**.
+Open http://localhost:3000/admin, log in with `ADMIN_PASSWORD`, and drop the photos of an item on the page. Tick **Each photo is a different item** to add several items at once. **+ New item** adds notes or an item without photos.
 
 ### Claude API key
 

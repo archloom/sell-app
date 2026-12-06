@@ -9,7 +9,8 @@ import {
   db, UPLOAD_DIR, ITEM_FIELDS, STATUSES, CONDITIONS,
   hydrateItem, hydrateRun, photosFor,
 } from "./db.js";
-import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE } from "./agents.js";
+import { startAgentRun, listingToItemFields, agentConfig, MAX_PRICE, runHooks } from "./agents.js";
+import { startMarketplaceRun, MARKETPLACES, latestMpRun } from "./marketplaces.js";
 import { assertBudget, spendSummary } from "./spend.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
@@ -217,7 +218,11 @@ app.post("/api/items", requireAdmin, upload.array("photos", 12), wrap(async (req
   const id = Number(lastInsertRowid);
   savePhotos(id, jpegs);
   let runId = null;
-  if (req.body.run_ai === "true" || req.body.run_ai === true) runId = startAgentRun(id);
+  // run_ai starts the autopilot: research, write, fill in the item, write marketplace versions.
+  if (req.body.run_ai === "true" || req.body.run_ai === true) {
+    try { assertBudget(); runId = startAgentRun(id, "", { auto: true }); }
+    catch (err) { return res.status(201).json({ ...getItem(id), run_id: null, ai_error: err.message }); }
+  }
   res.status(201).json({ ...getItem(id), run_id: runId });
 }));
 
@@ -286,9 +291,29 @@ app.post("/api/items/:id/ai", requireAdmin, (req, res) => {
   // One run per item at a time: repeated clicks must not multiply API spend.
   const active = db.prepare("SELECT id FROM agent_runs WHERE item_id=? AND status IN ('queued','researching','writing') LIMIT 1").get(item.id);
   if (active) return res.status(409).json({ error: "The AI is already working on this item", run_id: active.id });
-  const runId = startAgentRun(item.id, String(req.body?.extra_notes ?? "").slice(0, 2000));
+  const auto = req.body?.auto === true || req.body?.auto === "true";
+  const runId = startAgentRun(item.id, String(req.body?.extra_notes ?? "").slice(0, 2000), { auto });
   res.status(202).json(hydrateRun(db.prepare("SELECT * FROM agent_runs WHERE id=?").get(runId)));
 });
+
+// Autopilot: when an auto run finishes, fill in the item and write the marketplace versions.
+// Only empty fields are filled, so anything the seller typed meanwhile is kept.
+const isEmpty = (v) => v == null || v === "" || v === "[]";
+runHooks.done = (run, listing) => {
+  if (!run.auto) return;
+  const current = db.prepare("SELECT * FROM items WHERE id=?").get(run.item_id);
+  if (!current) return;
+  const suggested = listingToItemFields(listing);
+  const fields = Object.fromEntries(Object.entries(suggested).filter(([k]) =>
+    k === "condition" ? !current.title : k === "currency" ? isEmpty(current.price) : isEmpty(current[k])));
+  updateItem(run.item_id, fields, "ai");
+  db.prepare("UPDATE agent_runs SET applied=1 WHERE id=?").run(run.id);
+  const item = getItem(run.item_id);
+  if (MARKETPLACES.length && latestMpRun(item.id)?.status !== "running") {
+    try { assertBudget(); startMarketplaceRun(item, MARKETPLACES.map((m) => m.id)); }
+    catch (err) { console.warn(`[autopilot] marketplace versions skipped: ${err.message}`); }
+  }
+};
 
 app.get("/api/runs/:id", requireAdmin, (req, res) => {
   const run = hydrateRun(db.prepare("SELECT * FROM agent_runs WHERE id=?").get(req.params.id));
@@ -307,6 +332,14 @@ app.post("/api/runs/:id/apply", requireAdmin, (req, res) => {
   updateItem(run.item_id, fields, "ai");
   db.prepare("UPDATE agent_runs SET applied=1 WHERE id=?").run(run.id);
   res.json(getItem(run.item_id));
+});
+
+app.post("/api/items/:id/publish", requireAdmin, (req, res) => {
+  const item = getItem(req.params.id);
+  if (!item) return res.status(404).json({ error: "Not found" });
+  if (!item.title || item.price == null) return res.status(400).json({ error: "The item needs a title and a price before it can be published" });
+  updateItem(item.id, { status: "listed" });
+  res.json(getItem(item.id));
 });
 
 // ---- inquiries

@@ -359,7 +359,7 @@ test("AI: prompt-injected listing output is bounded before it reaches the item",
     title: "T".repeat(5000), description: "ok", category: "c", brand: "b", model: "m", condition: "good",
     currency: "<img src=x onerror=alert(1)>", price_suggested: -50, price_low: 1e15, price_high: Number.MAX_VALUE,
     quick_sale_price: 1, pricing_rationale: "r", confidence: "low", keywords: Array.from({ length: 100 }, (_, i) => `k${i}`),
-    comparables: [{ title: "x", price: 1, sold: true, source: "s", url: "javascript:alert(1)" }], questions_for_seller: [],
+    comparables: [{ title: "x", price: 1, sold: true, source: "s", url: "javascript:alert(1)" }], questions_for_seller: [], photo_tips: [], buyer_faq: [], shipping_note: "", social_caption: "",
   };
   handler = (body) => (isResearchRequest(body) ? research() : json(LISTING));
   const run = await api(server, `/api/items/${item.id}/ai`, { method: "POST", cookie, body: {} });

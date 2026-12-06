@@ -101,10 +101,12 @@ test("marketplace versions: generate for 3 sites, edit, counter, copy, mark post
   await panel.locator("#mp-generate").click();
   // (The "ready" toast only shows when the panel polled a running job; the fake AI can be faster.)
   const cards = panel.locator(".mp-card");
-  await cards.nth(2).waitFor({ timeout: 10000 });
-  assert.equal(await cards.count(), 3);
+  await cards.nth(3).waitFor({ timeout: 10000 });
+  // The autopilot run already wrote a version for every site (Facebook included); this
+  // regenerates the three selected ones.
+  assert.equal(await cards.count(), 4);
   const names = await panel.locator(".mp-card h4").allInnerTexts();
-  assert.deepEqual(names.sort(), ["MercadoLibre", "Wallapop", "eBay"].sort());
+  assert.deepEqual(names.filter((n) => !/facebook/i.test(n)).sort(), ["MercadoLibre", "Wallapop", "eBay"].sort());
 
   const ebay = panel.locator(".mp-card", { has: page.locator("h4", { hasText: "eBay" }) });
   const counter = ebay.locator('[data-count="title"]');

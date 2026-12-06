@@ -22,7 +22,7 @@ const LISTING = {
   confidence: "medium",
   keywords: ["trek", "fx3", "hybrid"],
   comparables: [{ title: "Trek FX 3 2021", price: 460, sold: true, source: "eBay", url: "https://example.com/1" }],
-  questions_for_seller: ["Any service history?"],
+  questions_for_seller: ["Any service history?"], photo_tips: [], buyer_faq: [], shipping_note: "", social_caption: "",
 };
 
 const SEARCH_RESULTS = [

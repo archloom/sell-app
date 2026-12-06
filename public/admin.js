@@ -106,7 +106,9 @@ async function loadItems() {
         <p class="title">${esc(i.title || i.seller_notes || "Untitled item")}</p>
         <div class="price">${money(i.status === "sold" && i.sold_price != null ? i.sold_price : i.price, i.currency)}</div>
         <div class="small muted">
-          ${["researching", "writing", "queued"].includes(i.ai_status) ? '<span class="badge ai">AI working…</span>' : ""}
+          ${AI_BUSY.includes(i.ai_status) ? '<span class="badge ai">AI working…</span>' : ""}
+          ${i.status === "draft" && i.ai_status === "done" && i.title ? '<span class="badge ready">Ready to review</span>' : ""}
+          ${i.ai_status === "failed" && !i.title ? '<span class="badge failed">AI failed</span>' : ""}
           ${i.unread ? `<span class="badge sold">${i.unread} new msg</span>` : ""}
         </div>
       </div>
@@ -115,7 +117,40 @@ async function loadItems() {
     c.onclick = () => openEditor(c.dataset.id);
     c.onkeydown = (e) => { if (e.target === c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); c.click(); } };
   });
+  // While the AI works on an item, refresh the list so its card fills in by itself.
+  clearTimeout(listTimer);
+  if (items.some((i) => AI_BUSY.includes(i.ai_status))) {
+    listTimer = setTimeout(() => { if (!$("#modal-root").firstElementChild) refresh(); else loadItems(); }, 5000);
+  }
 }
+const AI_BUSY = ["queued", "researching", "writing"];
+let listTimer;
+
+// ------------------------------------------------------------ quick add: photos only
+// One drop = one item (or one item per photo). No form: the autopilot does the rest.
+async function quickAdd(files) {
+  files = files.filter((f) => f.type.startsWith("image/")).slice(0, 12);
+  if (!files.length) return;
+  const zone = $("#quick-drop");
+  const groups = $("#quick-split").checked ? files.map((f) => [f]) : [files];
+  zone.classList.add("busy");
+  let created = 0, problem = "";
+  for (const group of groups) {
+    const fd = new FormData();
+    group.forEach((f) => fd.append("photos", f));
+    fd.append("run_ai", "true");
+    try {
+      const item = await api("/api/items", { method: "POST", body: fd });
+      created++;
+      if (item.ai_error) problem = item.ai_error;
+    } catch (err) { problem = err.message; }
+  }
+  zone.classList.remove("busy");
+  $("input[type=file]", zone).value = "";
+  toast(problem || `${created} item${created === 1 ? "" : "s"} added. The AI is working on ${created === 1 ? "it" : "them"} (1–3 minutes).`);
+  refresh();
+}
+dropzone($("#quick-add"), quickAdd);
 
 let qTimer;
 $("#q").addEventListener("input", (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value; loadItems(); }, 250); });
@@ -206,7 +241,8 @@ async function openEditor(id) {
         <label>Keywords (comma separated)</label><input name="keywords" value="${esc(item.keywords.join(", "))}" />
         <label>Private notes (only you see these; the AI reads them)</label><textarea name="seller_notes" rows="3">${esc(item.seller_notes)}</textarea>
         <div class="toolbar" style="margin-top:14px">
-          <button class="primary" type="submit">Save</button>
+          ${item.status === "draft" ? `<button type="button" class="primary" id="publish">Publish to my store</button>` : ""}
+          <button class="${item.status === "draft" ? "" : "primary"}" type="submit">Save</button>
           <button type="button" id="copy">Copy listing text</button>
           ${["listed", "reserved", "sold"].includes(item.status) ? `<a class="btn" href="/?item=${item.id}" target="_blank">Store page ↗</a>` : ""}
           <div style="flex:1"></div>
@@ -252,6 +288,18 @@ async function openEditor(id) {
       await api(`/api/items/${id}`, { method: "PATCH", body: Object.fromEntries(new FormData(form)) });
       toast("Saved");
       refresh();
+    } catch (err) { toast(err.message); }
+  };
+  const publish = $("#publish", m.el);
+  if (publish) publish.onclick = async () => {
+    try {
+      const body = Object.fromEntries(new FormData(form));
+      delete body.status;
+      await api(`/api/items/${id}`, { method: "PATCH", body });
+      await api(`/api/items/${id}/publish`, { method: "POST" });
+      toast("Published. It is now on your store page.");
+      m.close();
+      openEditor(id);
     } catch (err) { toast(err.message); }
   };
   $("#del", m.el).onclick = async () => {
@@ -301,7 +349,7 @@ function renderAi(m, item, run) {
         <span class="step ${stepCls("done")}">3. Ready to review</span>
       </div>` : `<p class="small muted">The research agent identifies your item from the photos and searches the web for comparable sold listings. The listing agent then writes the title and description and suggests a price.</p>`}
     ${run?.status === "failed" ? `<p class="error">Failed: ${esc(run.error)}</p>` : ""}
-    ${busy ? `<p class="small muted">This usually takes 1–3 minutes. You can close this window; it keeps running.</p>` : ""}
+    ${busy ? `<p class="small muted">This usually takes 1–3 minutes. You can close this window; it keeps running.${run.auto ? " When it finishes, the item is filled in for you." : ""}</p>` : ""}
     ${run?.result ? suggestionHtml(run, item) : ""}
     ${run?.status === "writing" && run.research ? `<details open><summary>Research notes so far</summary><pre class="notes">${esc(run.research)}</pre></details>` : ""}
     <div class="row" style="align-items:flex-end;margin-top:10px">
@@ -330,6 +378,7 @@ function renderAi(m, item, run) {
     pollTimer = setInterval(async () => {
       if (!document.body.contains(panel)) return clearInterval(pollTimer);
       const fresh = await api(`/api/runs/${run.id}`);
+      if (fresh.status === "done" && fresh.auto) { clearInterval(pollTimer); m.close(); return openEditor(item.id); }
       if (fresh.status !== run.status) renderAi(m, item, fresh);
     }, 2500);
   }
@@ -359,7 +408,13 @@ function suggestionHtml(run, item) {
       <p class="small muted">${esc(r.brand)} ${esc(r.model)} · ${esc(r.category)} · ${esc(CONDITION_LABELS[r.condition])}</p>
       <p class="desc small">${esc(r.description)}</p>
       <p class="small muted">${r.keywords.map((k) => `#${esc(k)}`).join(" ")}</p>
-      ${r.questions_for_seller?.length ? `<p class="small"><b>Confirm these to sell faster:</b></p><ul class="small">${r.questions_for_seller.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : ""}
+      <div class="extras small">
+        ${r.questions_for_seller?.length ? `<div><h4>Optional: tell the AI to sell faster</h4><ul>${r.questions_for_seller.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+        ${r.photo_tips?.length ? `<div><h4>Photos worth adding</h4><ul>${r.photo_tips.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></div>` : ""}
+        ${r.buyer_faq?.length ? `<div><h4>Questions buyers will ask</h4><dl>${r.buyer_faq.map((q) => `<dt>${esc(q.question)}</dt><dd>${esc(q.answer)}</dd>`).join("")}</dl></div>` : ""}
+        ${r.shipping_note || r.social_caption ? `<div>${r.shipping_note ? `<h4>Shipping</h4><p>${esc(r.shipping_note)}</p>` : ""}
+          ${r.social_caption ? `<h4>Caption to share</h4><p>${esc(r.social_caption)}</p>` : ""}</div>` : ""}
+      </div>
       ${r.comparables?.length ? `<details open><summary>Comparable listings (${r.comparables.length})</summary>
         <table><tr><th>Listing</th><th>Price</th><th>Type</th><th>Source</th></tr>
         ${r.comparables.map((x) => `<tr><td>${extLink(x.url, x.title)}</td>

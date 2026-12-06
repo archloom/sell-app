@@ -13,7 +13,7 @@ import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import fs from "node:fs";
 import path from "node:path";
-import { db, UPLOAD_DIR, photosFor, safeJson, CONDITIONS } from "./db.js";
+import { db, UPLOAD_DIR, photosFor, safeJson, CONDITIONS, addColumn } from "./db.js";
 import { assertBudget, recordUsage, checkModel } from "./spend.js";
 
 // Sonnet for the work that needs judgment and web research (identifying the item, the
@@ -23,6 +23,10 @@ export const LIGHT_MODEL = checkModel(process.env.CLAUDE_LIGHT_MODEL || "claude-
 const CURRENCY = process.env.CURRENCY || "USD";
 const LANGUAGE = process.env.LISTING_LANGUAGE || "English";
 const MAX_PHOTOS_TO_AI = 6;
+
+// auto=1: "autopilot" run. When it finishes, the listing is copied onto the item and the
+// marketplace versions are written, with no further clicks (see runHooks.done in server.js).
+addColumn("agent_runs", "auto", "INTEGER NOT NULL DEFAULT 0");
 
 let _client;
 export function client() {
@@ -219,7 +223,14 @@ const ListingSchema = z.object({
       url: z.string(),
     })
   ),
-  questions_for_seller: z.array(z.string()).describe("Details the seller should confirm to sell faster or price better"),
+  questions_for_seller: z.array(z.string()).describe("At most 3 details only the seller can know that would change the price or speed up the sale. Empty if nothing important is missing."),
+  photo_tips: z.array(z.string()).describe("At most 3 extra photos that would help this item sell (e.g. 'the label with the model number'). Empty if the photos are enough."),
+  buyer_faq: z.array(z.object({
+    question: z.string().describe("A question buyers of this kind of item usually ask"),
+    answer: z.string().describe("A short honest answer from what is known; say 'Not sure, I will check' when it is not known"),
+  })).describe("3-5 likely buyer questions with ready answers"),
+  shipping_note: z.string().describe("One line: rough size/weight class and whether shipping is practical or pickup is better"),
+  social_caption: z.string().describe("One or two lines to share the item on WhatsApp/Instagram/Facebook, with the price"),
 });
 
 const LISTING_SYSTEM = `You write listings for a private person selling their own used items on online marketplaces.
@@ -227,7 +238,9 @@ const LISTING_SYSTEM = `You write listings for a private person selling their ow
 Rules:
 - Write the title and description in ${LANGUAGE}.
 - Be honest and specific: mention defects the research or photos show. Never claim things that are not supported (e.g. "original box" unless seen or stated).
-- Description structure: a one-line hook, key specs as short lines, condition, what is included, pickup/shipping note placeholder ("Pickup or shipping available - message me").
+- The listing must be ready to publish exactly as written: no placeholders, no brackets, no "[add ...]", no questions to the seller inside the title or description. The seller may have given nothing but photos; write the best honest listing from what the photos and the research show.
+- Description structure: a one-line hook, key specs as short lines, condition (say it is as seen in the photos when the seller gave no notes), what is included (only what is visible or stated), then a closing line about pickup${process.env.LOCATION_CITY ? ` in ${process.env.LOCATION_CITY}` : ""} and shipping on request.
+- When the exact model or variant is uncertain, describe what is certain (brand, type, color, visible features) and do not guess a specific model in the title.
 - No emojis spam, no ALL CAPS, no invented warranty.
 - Prices are in ${CURRENCY}, plain numbers (no symbols). Base them ONLY on the comparables in the research notes; if evidence is weak, set confidence to "low" and say why in pricing_rationale.
 - Copy comparables only from the research notes; never invent URLs.`;
@@ -287,10 +300,13 @@ const setRun = (id, fields) => {
   db.prepare(`UPDATE agent_runs SET ${keys.map((k) => `${k}=@${k}`).join(", ")} WHERE id=@id`).run({ ...fields, id });
 };
 
-export function startAgentRun(itemId, extraNotes = "") {
+// Set by server.js: called with (run row, listing) after a run finishes successfully.
+export const runHooks = { done: null };
+
+export function startAgentRun(itemId, extraNotes = "", { auto = false } = {}) {
   const { lastInsertRowid } = db
-    .prepare("INSERT INTO agent_runs (item_id, extra_notes) VALUES (?, ?)")
-    .run(itemId, extraNotes);
+    .prepare("INSERT INTO agent_runs (item_id, extra_notes, auto) VALUES (?, ?, ?)")
+    .run(itemId, extraNotes, auto ? 1 : 0);
   const runId = Number(lastInsertRowid);
   // Fire and forget; the UI polls GET /api/runs/:id for progress.
   processRun(runId).catch((err) => console.error(`[agent run ${runId}]`, err));
@@ -316,6 +332,8 @@ async function processRun(runId) {
       usage: JSON.stringify({ model: MODEL, research: research.usage, listing: usage }),
       finished_at: new Date().toISOString(),
     });
+    try { await runHooks.done?.(db.prepare("SELECT * FROM agent_runs WHERE id=?").get(runId), listing); }
+    catch (err) { console.error(`[agent run ${runId}] after-run step failed:`, err?.message || err); }
   } catch (err) {
     let message = err?.message || String(err);
     if (err instanceof Anthropic.AuthenticationError) {

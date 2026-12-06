@@ -44,7 +44,7 @@ function claudeHandler(body) {
     return json({
       title: PAY, description: PAY, category: PAY, brand: PAY, model: PAY, condition: "good", currency: PAY,
       price_suggested: 90, price_low: 80, price_high: 120, quick_sale_price: 85, pricing_rationale: PAY,
-      confidence: "low", keywords: [PAY], questions_for_seller: [PAY],
+      confidence: "low", keywords: [PAY], questions_for_seller: [PAY], photo_tips: [PAY], buyer_faq: [{ question: PAY, answer: PAY }], shipping_note: PAY, social_caption: PAY,
       comparables: [{ title: PAY, price: 90, sold: true, source: PAY, url: JS_URL }],
     });
   }

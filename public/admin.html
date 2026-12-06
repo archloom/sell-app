@@ -31,6 +31,12 @@
     </header>
     <main>
       <section id="view-items">
+        <div class="quick-add" id="quick-add">
+          <div class="dropzone" id="quick-drop">📷 <b>Drop the photos of one item here</b>, or click to choose them.<br />
+            <span class="small">The AI identifies it, researches the price, writes the listing and prepares each marketplace version. You only review and publish.</span>
+            <input type="file" accept="image/*" multiple hidden /></div>
+          <label class="quick-split small"><input type="checkbox" id="quick-split" /> Each photo is a different item</label>
+        </div>
         <div class="stats" id="stats"></div>
         <div class="toolbar">
           <div id="status-filter"></div>
@@ -39,7 +45,7 @@
         </div>
         <div class="grid" id="items"></div>
         <div class="empty" id="items-empty" hidden>
-          No items yet. Click <b>+ New item</b>, add a few photos, and let the AI write the listing.
+          No items yet. Drop a few photos above and the AI writes the listing. Use <b>+ New item</b> to add notes or an item without photos.
         </div>
       </section>
       <section id="view-inquiries" hidden>

@@ -40,7 +40,7 @@ const isListingAgentRequest = (body) => isListingRequest(body) && /You write lis
 const LISTING = {
   title: "Sofa", description: "Nice sofa", category: "Furniture", brand: "", model: "", condition: "good",
   currency: "USD", price_suggested: 450, price_low: 380, price_high: 520, quick_sale_price: 400,
-  pricing_rationale: "x", confidence: "medium", keywords: ["sofa"], comparables: [], questions_for_seller: [],
+  pricing_rationale: "x", confidence: "medium", keywords: ["sofa"], comparables: [], questions_for_seller: [], photo_tips: [], buyer_faq: [], shipping_note: "", social_caption: "",
 };
 
 /** Run a snippet of ESM code in a child node process (cwd = repo root). Async, so the fake Claude server keeps answering. */
