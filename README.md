@@ -54,6 +54,21 @@ Code: `src/agents.js`.
 
 **Cost:** each run is two Claude calls plus a few web searches. Exact token usage for each run is under **Usage** in the AI panel.
 
+## Price tracking, re-checks and insights
+
+Code: `src/pricing.js` (tables, history, re-check agent, scheduler), `src/routes/pricing.js`, `public/pricing.js`.
+
+- **Price history:** every price change is saved in the `price_history` table with its source (`manual` edit, applied `ai` listing, applied `recheck`). The item editor shows it as a small chart under **Price tracking**. Items also get a `listed_at` date the first time they are set to *listed*.
+- **Stale items:** an item listed or reserved for more than `PRICE_CHECK_DAYS` days (default 7) without selling is *stale*. The Items view shows a reminder, and the **Insights** tab lists stale items with days listed, messages and the latest re-check.
+- **Re-check price:** in the item editor (or the stale list) click **Re-check price**. The research agent searches the web again, this time also told the current price, days listed, messages, offers and price history; a second call then recommends **keep**, **drop** or **raise** with a new price, rationale and confidence. Runs happen in the background (`price_checks` table). **Prices never change automatically:** you review the recommendation and click **Apply new price** (you can edit the amount first).
+- **Insights tab:** revenue by month, average days to sell, sold price vs. asking price, sales by category, current listed value, and the stale items list with one-click apply. Numbers come from `GET /api/insights`.
+- **Automatic re-checks (off by default):** set `AUTO_PRICE_CHECK=true` to re-check stale items once a day (each item at most once every `PRICE_CHECK_DAYS` days, at most 10 items per day). It is off by default because **every re-check costs Claude API money** (two calls plus web searches).
+
+| Variable | What it does |
+|---|---|
+| `PRICE_CHECK_DAYS` | Days listed without selling before an item counts as stale (default `7`) |
+| `AUTO_PRICE_CHECK` | `true` to re-check stale items automatically once a day (default off; costs API credits) |
+
 ## Selling on other marketplaces
 
 **Copy listing text** in the item editor puts the title, price, condition, description and hashtags on your clipboard, ready to paste into Facebook Marketplace, eBay, MercadoLibre, Wallapop and similar sites.

@@ -86,7 +86,8 @@ Write concise research notes in markdown with these sections:
 
 Never invent prices or URLs: only report what you found. If you could not find good comparables, say so.`;
 
-async function runResearch(item, extraNotes) {
+// `extraContext` (optional) is appended to the prompt, e.g. by the price re-check agent.
+export async function runResearch(item, extraNotes, extraContext = "") {
   const images = imageBlocks(item.id);
   const messages = [
     {
@@ -101,7 +102,7 @@ ${itemContext(item, extraNotes)}
 
 Seller location: ${locationText()}
 Currency for prices: ${CURRENCY}
-
+${extraContext ? `\n${extraContext}\n` : ""}
 Research this item and write your notes.`,
         },
       ],
@@ -328,6 +329,6 @@ export function listingToItemFields(listing) {
 
 export const agentConfig = { model: MODEL, currency: CURRENCY, language: LANGUAGE, location: locationText() };
 export { safeJson };
-
-// Shared with feature modules (e.g. src/marketplaces.js) so every agent uses the same model and client.
-export { MODEL, client as claudeClient };
+// Shared with feature modules so every agent uses the same model and client
+// (MODEL and client are also exported where they are declared).
+export { client as claudeClient };

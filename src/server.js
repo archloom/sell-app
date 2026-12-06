@@ -13,6 +13,8 @@ import { startAgentRun, listingToItemFields, agentConfig } from "./agents.js";
 import { register as registerMarketplaces } from "./routes/marketplaces.js";
 import { publicPostLimit, startChatFromInquiry } from "./chat.js";
 import { register as registerChat } from "./routes/chat.js";
+import { trackItemUpdate } from "./pricing.js";
+import { register as registerPricing } from "./routes/pricing.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const app = express();
@@ -95,7 +97,8 @@ function cleanItemInput(body) {
   return out;
 }
 
-function updateItem(id, fields) {
+function updateItem(id, fields, source = "manual") {
+  trackItemUpdate(id, fields, source); // price history + listed_at (src/pricing.js)
   const keys = Object.keys(fields);
   if (!keys.length) return;
   db.prepare(`UPDATE items SET ${keys.map((k) => `${k}=@${k}`).join(", ")}, updated_at=datetime('now') WHERE id=@id`)
@@ -235,7 +238,7 @@ app.post("/api/runs/:id/apply", requireAdmin, (req, res) => {
   if (Array.isArray(req.body?.fields) && req.body.fields.length) {
     fields = Object.fromEntries(Object.entries(fields).filter(([k]) => req.body.fields.includes(k)));
   }
-  updateItem(run.item_id, fields);
+  updateItem(run.item_id, fields, "ai");
   db.prepare("UPDATE agent_runs SET applied=1 WHERE id=?").run(run.id);
   res.json(getItem(run.item_id));
 });
@@ -256,6 +259,7 @@ app.delete("/api/inquiries/:id", requireAdmin, (req, res) => {
 
 registerMarketplaces(app, { requireAdmin, wrap, getItem, updateItem });
 registerChat(app, { requireAdmin, wrap, getItem, updateItem });
+registerPricing(app, { requireAdmin, wrap, getItem, updateItem });
 
 // ------------------------------------------------------------------ static
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "7d" }));
