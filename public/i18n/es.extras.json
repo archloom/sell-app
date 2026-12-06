@@ -67,5 +67,22 @@
  "This item is already paid": "Este artículo ya está pagado",
  "The seller has not accepted a price yet": "El vendedor todavía no acepta un precio",
  "Mercado Pago rejected the access token. Check MP_ACCESS_TOKEN.": "Mercado Pago rechazó el access token. Revisa MP_ACCESS_TOKEN.",
- "Mercado Pago is not answering right now. Try again in a moment.": "Mercado Pago no responde en este momento. Intenta de nuevo en un momento."
+ "Mercado Pago is not answering right now. Try again in a moment.": "Mercado Pago no responde en este momento. Intenta de nuevo en un momento.",
+ "Your WhatsApp or email": "Tu WhatsApp o correo",
+ "Send by WhatsApp": "Enviar por WhatsApp",
+ "Hi! I'm {name}. I'm interested in: {title} ({price})": "¡Hola! Soy {name}. Me interesa: {title} ({price})",
+ "My offer: {price}": "Mi oferta: {price}",
+ "My order page": "Mi página de pedido",
+ "<b>Your offer was saved.</b> Continue the conversation on WhatsApp:": "<b>Tu oferta quedó guardada.</b> Continúa la conversación por WhatsApp:",
+ "Open WhatsApp ↗": "Abrir WhatsApp ↗",
+ "Your order page ↗": "Tu página de pedido ↗",
+ "Hi! I'm {name}, about: {title}": "¡Hola! Soy {name}, sobre: {title}",
+ "Talk to the seller on WhatsApp ↗": "Hablar con el vendedor por WhatsApp ↗",
+ "The conversation is on WhatsApp. This page shows your offer, whether it was accepted, and how to pay.": "La conversación es por WhatsApp. Esta página muestra tu oferta, si fue aceptada y cómo pagar.",
+ "WhatsApp": "WhatsApp",
+ "Hi {name}! About: {title}": "¡Hola {name}! Sobre: {title}",
+ "I accept {price}. You can see how to pay here:": "Acepto {price}. Aquí puedes ver cómo pagar:",
+ "Your order page:": "Tu página de pedido:",
+ "Your WhatsApp number. Buyers' offers are saved here and the conversation continues on WhatsApp. Leave it empty to use the built-in chat.": "Tu número de WhatsApp. Las ofertas de los compradores se guardan aquí y la conversación sigue por WhatsApp. Déjalo vacío para usar el chat integrado.",
+ "Write the WhatsApp number with its country code, digits only": "Escribe el número de WhatsApp con su código de país, solo dígitos"
 }

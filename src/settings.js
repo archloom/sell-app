@@ -12,6 +12,7 @@ const FIELDS = {
   payment_notes: 500, // e.g. "Send the receipt in this chat"
   payment_link: 300,  // optional payment link (e.g. a Mercado Pago link)
   cash_ok: 5,         // "1" = cash on pickup accepted
+  whatsapp: 20,       // seller's WhatsApp number with country code, digits only (e.g. 5215512345678)
 };
 
 export function getSettings() {
@@ -31,6 +32,12 @@ export function saveSettings(body) {
       v = v.replace(/[\s-]/g, "");
       if (v && !/^\d{10,18}$/.test(v)) throw bad("The CLABE or account number must be 10 to 18 digits");
     }
+    if (k === "whatsapp") {
+      v = v.replace(/\D/g, "");
+      // A 10-digit number is taken as a Mexican one (country code 52).
+      if (v.length === 10 && /^(MX|)$/i.test(process.env.LOCATION_COUNTRY || "")) v = `52${v}`;
+      if (v && !/^\d{11,15}$/.test(v)) throw bad("Write the WhatsApp number with its country code, digits only");
+    }
     if (k === "payment_link" && v && !/^https:\/\/[^\s"'<>]+$/i.test(v)) throw bad("The payment link must start with https://");
     clean[k] = v;
   }
@@ -41,7 +48,7 @@ export function saveSettings(body) {
 // What the store page may show: which methods exist, never the account details.
 export function publicPaymentMethods() {
   const s = getSettings();
-  return { transfer: !!s.bank_clabe, link: !!s.payment_link, cash: s.cash_ok === "1" };
+  return { transfer: !!s.bank_clabe, link: !!s.payment_link, cash: s.cash_ok === "1", whatsapp: s.whatsapp };
 }
 
 // Shown to one buyer, in their chat, after a price is agreed.

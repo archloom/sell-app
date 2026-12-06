@@ -11,6 +11,8 @@
   // Status words as shown to people (the values themselves stay English: they are data).
   const CHAT_STATUS = { open: t("open"), agreed: t("agreed"), closed: t("closed") };
   const ITEM_STATUS = { draft: t("draft"), listed: t("listed"), reserved: t("reserved"), sold: t("sold"), archived: t("archived") };
+  // A phone-like contact becomes a WhatsApp number (10 digits = Mexican number).
+  const waNumber = (c) => { if (/@/.test(c)) return ""; const d = String(c).replace(/\D/g, ""); return d.length === 10 ? `52${d}` : d.length >= 11 && d.length <= 15 ? d : ""; };
   const contactHref = (c) => (/@/.test(c) ? `mailto:${c}` : `tel:${c.replace(/[^\d+]/g, "")}`);
 
   // ------------------------------------------------------------ unread counters (tab + stats)
@@ -123,6 +125,7 @@
           </div>
         </div>
         <div class="toolbar" style="margin:0">
+          ${waNumber(c.buyer_contact) ? `<button class="small primary" data-act="whatsapp">${t("WhatsApp")}</button>` : ""}
           <button class="ghost small" data-act="copy-link" title="${t("Copy the buyer's private chat link")}">${t("Copy buyer link")}</button>
           ${c.status === "closed" ? `<button class="small" data-act="reopen">${t("Reopen")}</button>` : `<button class="small" data-act="close">${t("Close chat")}</button>`}
           ${c.status === "agreed" ? `<button class="small" data-act="reopen">${t("Undo deal")}</button>` : ""}
@@ -178,6 +181,15 @@
 
   async function headAction(act, c) {
     try {
+      if (act === "whatsapp") {
+        const lines = [
+          t("Hi {name}! About: {title}", { name: c.buyer_name, title: c.item?.title || "" }),
+          c.status === "agreed" ? t("I accept {price}. You can see how to pay here:", { price: money(c.agreed_price, c.item?.currency) }) : t("Your order page:"),
+          location.origin + c.chat_url,
+        ];
+        window.open(`https://wa.me/${waNumber(c.buyer_contact)}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener");
+        return;
+      }
       if (act === "copy-link") {
         await navigator.clipboard.writeText(location.origin + c.chat_url);
         return toast(t("Buyer link copied"));

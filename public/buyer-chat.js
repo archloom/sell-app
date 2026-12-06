@@ -52,6 +52,12 @@
       ${p.cash ? `<p class="small muted">${t("Cash on pickup is also accepted.")}</p>` : ""}
       ${p.payment_notes ? `<p class="small">${esc(p.payment_notes)}</p>` : ""}
     </div>`;
+    if (info.whatsapp && c.status !== "closed") {
+      const text = `${t("Hi! I'm {name}, about: {title}", { name: c.buyer_name, title: item?.title || "" })}\n${location.href}`;
+      $("#chat-banner").innerHTML = `<p><a class="btn primary" id="wa-link" target="_blank" rel="noopener" href="https://wa.me/${esc(info.whatsapp)}?text=${encodeURIComponent(text)}">${t("Talk to the seller on WhatsApp ↗")}</a></p>
+        <p class="small muted">${t("The conversation is on WhatsApp. This page shows your offer, whether it was accepted, and how to pay.")}</p>` + $("#chat-banner").innerHTML;
+      $("#reply").hidden = true;
+    }
     const pays = info.payments || [];
     const paid = pays.find((x) => x.status === "approved");
     if (paid || pays.length || info.can_pay_online) $("#chat-banner").innerHTML += `<div class="pay-box">
@@ -77,7 +83,7 @@
       const data = await api(`${base}?after=${lastId}`);
       const paySig = (d) => JSON.stringify([d?.payments?.map((x) => x.status), d?.can_pay_online]);
       const statusChanged = !info || info.conversation.status !== data.conversation.status || paySig(info) !== paySig(data);
-      info = { ...data, messages: undefined, payment: data.payment ?? info?.payment ?? null };
+      info = { ...data, messages: undefined, whatsapp: data.whatsapp, payment: data.payment ?? info?.payment ?? null };
       if (statusChanged || !$("#chat-item").innerHTML) renderHeader();
       if (data.messages.length) {
         const thread = $("#thread");

@@ -23,7 +23,7 @@ test("bank details are private until a price is agreed", async () => {
 
   const item = await listedItem();
   const pub = (await api(server, `/api/public/items/${item.id}`)).body;
-  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false });
+  assert.deepEqual(pub.payment, { transfer: true, link: false, cash: false, online: false, whatsapp: "" });
   assert.ok(!JSON.stringify(pub).includes("012180001234567890"), "the store page never shows the account");
 
   const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "luis@example.com", message: "Hola", offer: 450 } });
@@ -68,4 +68,16 @@ test("the interface follows the listing language", async () => {
     assert.match(js, /"lang":"es"/);
     assert.match(js, /"Take a photo":"Tomar foto"/);
   } finally { await es.stop(); }
+});
+
+test("WhatsApp number: saved with country code and handed to the store and the buyer's page", async () => {
+  assert.equal((await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "12345" } })).status, 400);
+  const saved = await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "+52 55 1234 5678" } });
+  assert.equal(saved.body.whatsapp, "525512345678");
+  assert.equal((await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "55 1234 5678" } })).body.whatsapp, "525512345678");
+  const item = await listedItem();
+  assert.equal((await api(server, `/api/public/items/${item.id}`)).body.payment.whatsapp, "525512345678");
+  const inq = await api(server, `/api/public/items/${item.id}/inquiries`, { method: "POST", body: { name: "Luis", contact: "5598765432", message: "Hola", offer: 400 } });
+  assert.equal((await api(server, `/api/public/chats/${inq.body.chat_url.split("/").pop()}`)).body.whatsapp, "525512345678");
+  await api(server, "/api/settings", { method: "PUT", cookie, body: { whatsapp: "" } });
 });

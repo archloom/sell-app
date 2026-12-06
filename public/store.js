@@ -35,6 +35,7 @@ async function openItem(id) {
   try { item = await api(`/api/public/items/${id}`); } catch { return toast(t("This item is no longer available")); }
   history.replaceState(null, "", `?item=${id}`);
   const canAsk = item.status === "listed" || item.status === "reserved";
+  const wa = item.payment?.whatsapp;
   const pay = [item.payment?.transfer && t("bank transfer (SPEI)"), item.payment?.link && t("online payment link"), item.payment?.cash && t("cash on pickup")].filter(Boolean);
   const m = openModal(`
     <div class="two-col">
@@ -52,13 +53,13 @@ async function openItem(id) {
           <form id="ask">
             <div class="row">
               <div><label>${t("Your name")}</label><input name="name" required maxlength="100" autocomplete="name" /></div>
-              <div><label>${t("Email or phone")}</label><input name="contact" required maxlength="200" autocomplete="email" /></div>
+              <div><label>${wa ? t("Your WhatsApp or email") : t("Email or phone")}</label><input name="contact" required maxlength="200" autocomplete="email" /></div>
             </div>
             <label>${t("Your offer (optional)")}</label>
             <input name="offer" type="number" min="0" step="any" inputmode="decimal" placeholder="${item.price ?? ""}" />
             <label>${t("Message")}</label>
             <textarea name="message" required maxlength="3000">${t("Hi! Is this still available?")}</textarea>
-            <p><button class="primary" type="submit">${t("Send")}</button>
+            <p><button class="primary" type="submit">${wa ? t("Send by WhatsApp") : t("Send")}</button>
               ${item.payment?.online ? `<button type="button" class="ai" id="buy-now">${t("Buy now for {price}", { price: money(item.price, item.currency) })}</button>` : ""}</p>
             ${item.payment?.online ? `<p class="small muted">${t("Buy now: pay the full price online with Mercado Pago. Or send an offer and pay once the seller accepts.")}</p>` : ""}
             ${pay.length ? `<p class="small muted">${t("Payment")}: ${pay.join(" · ")}. ${t("You get the payment details in your private chat once the seller accepts.")}</p>` : ""}
@@ -82,7 +83,24 @@ async function openItem(id) {
   if (form) form.onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const r = await api(`/api/public/items/${id}/inquiries`, { method: "POST", body: Object.fromEntries(new FormData(form)) });
+      const sent = Object.fromEntries(new FormData(form));
+      const r = await api(`/api/public/items/${id}/inquiries`, { method: "POST", body: sent });
+      if (wa) {
+        // The offer is recorded for the seller; the conversation itself happens on WhatsApp.
+        const text = [
+          t("Hi! I'm {name}. I'm interested in: {title} ({price})", { name: sent.name, title: item.title, price: money(item.price, item.currency) }),
+          sent.offer ? t("My offer: {price}", { price: money(sent.offer, item.currency) }) : "",
+          sent.message,
+          `${location.origin}/?item=${id}`,
+          r.chat_url ? `${t("My order page")}: ${location.origin}${r.chat_url}` : "",
+        ].filter(Boolean).join("\n");
+        const url = `https://wa.me/${wa}?text=${encodeURIComponent(text)}`;
+        form.outerHTML = `<p>${t("<b>Your offer was saved.</b> Continue the conversation on WhatsApp:")}</p>
+          <p><a class="btn primary" id="wa-link" href="${esc(url)}" target="_blank" rel="noopener">${t("Open WhatsApp ↗")}</a>
+          ${r.chat_url ? `<a class="btn" id="chat-link" href="${esc(safeUrl(r.chat_url))}">${t("Your order page ↗")}</a>` : ""}</p>`;
+        location.href = url;
+        return;
+      }
       form.outerHTML = r.chat_url
         ? `<p>${t("<b>Thanks! Your message was sent.</b> Follow the conversation and see the seller's replies here (bookmark this private link, it is the only way back to your chat):")}</p>
             <p><a class="btn primary" id="chat-link" href="${esc(safeUrl(r.chat_url))}">${t("Open your chat ↗")}</a></p>`

@@ -7,6 +7,9 @@ $("#pay-settings").onclick = async () => {
     <h2>${t("How buyers pay you")}</h2>
     <p class="small muted">${t("Buyers only see these details in their private chat, after you accept a price.")}</p>
     <form id="pay-form">
+      <h3>WhatsApp</h3>
+      <input name="whatsapp" inputmode="tel" maxlength="20" value="${esc(s.whatsapp)}" placeholder="52 55 1234 5678" />
+      <p class="small muted">${t("Your WhatsApp number. Buyers' offers are saved here and the conversation continues on WhatsApp. Leave it empty to use the built-in chat.")}</p>
       <h3>${t("Bank transfer (SPEI)")}</h3>
       <div class="row">
         <div><label>${t("Bank")}</label><input name="bank_name" maxlength="80" value="${esc(s.bank_name)}" placeholder="BBVA, Banorte, Nu…" /></div>
